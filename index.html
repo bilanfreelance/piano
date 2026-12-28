@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Рояль · Grand Piano</title>
+<meta name="description" content="Концертний рояль у браузері: підключи MIDI-клавіатуру і грай.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23111'/%3E%3Cpath d='M7 8h4v16H7zM14 8h4v16h-4zM21 8h4v16h-4z' fill='%23f3efe6'/%3E%3Cpath d='M10 8h2.5v9H10zM17 8h2.5v9H17z' fill='%23111'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="grain"></div>
+
+<header class="top">
+  <div class="brand">
+    <span class="mark"></span>
+    <div>
+      <h1>Рояль</h1>
+      <p>Salamander Grand · Yamaha C5</p>
+    </div>
+  </div>
+  <div class="status">
+    <div class="pill" id="midiPill"><span class="dot"></span><span id="midiText">MIDI: шукаю…</span></div>
+    <div class="pill" id="loadPill"><span class="dot"></span><span id="loadText">Завантаження…</span></div>
+  </div>
+</header>
+
+<main>
+  <section class="panel">
+    <div class="ctrl">
+      <label for="vol">Гучність</label>
+      <input type="range" id="vol" min="0" max="100" value="80">
+    </div>
+    <div class="ctrl">
+      <label for="rev">Зал</label>
+      <input type="range" id="rev" min="0" max="100" value="22">
+    </div>
+    <div class="ctrl">
+      <label for="curve">Чутливість клавіш</label>
+      <select id="curve">
+        <option value="0.6">Дуже чутлива</option>
+        <option value="0.8">Чутлива</option>
+        <option value="1" selected>Звичайна</option>
+        <option value="1.3">Тверда</option>
+      </select>
+    </div>
+    <div class="ctrl">
+      <label for="quality">Якість</label>
+      <select id="quality">
+        <option value="full" selected>Максимум · 6 шарів удару</option>
+        <option value="lite">Легкий режим · 3 шари</option>
+      </select>
+    </div>
+    <div class="ctrl toggles">
+      <label class="tog"><input type="checkbox" id="relNoise" checked><span>Шум клавіш</span></label>
+      <label class="tog"><input type="checkbox" id="pedNoise" checked><span>Звук педалі</span></label>
+    </div>
+    <div class="meters">
+      <div class="meter"><span>Педаль</span><b id="pedalState">—</b></div>
+      <div class="meter"><span>Нота</span><b id="noteName">—</b></div>
+      <div class="meter"><span>Сила</span><b id="velVal">—</b></div>
+      <div class="meter"><span>Затримка</span><b id="latVal">—</b></div>
+    </div>
+  </section>
+
+  <section class="piano-wrap">
+    <div class="lid"></div>
+    <div class="keys" id="keys"></div>
+  </section>
+
+  <section class="help">
+    <div>
+      <h2>MIDI-клавіатура</h2>
+      <p>Під'єднай клавіатуру по USB до того, як відкриєш сторінку, або просто встав її зараз. Працює в Chrome і Edge. Педаль сустейну підтримується, ліва педаль теж.</p>
+    </div>
+    <div>
+      <h2>Клавіатура ноутбука</h2>
+      <p><kbd>A</kbd>–<kbd>'</kbd> білі клавіші, <kbd>W</kbd> <kbd>E</kbd> <kbd>T</kbd> <kbd>Y</kbd> <kbd>U</kbd> <kbd>O</kbd> <kbd>P</kbd> чорні. <kbd>Z</kbd> <kbd>X</kbd> октава вниз і вгору, <kbd>Пробіл</kbd> педаль.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  Семпли: <a href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noopener">Salamander Grand Piano V3</a>, автор Alexander Holm,
+  ліцензія <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>.
+  Розкладка семплів <a href="https://github.com/sfzinstruments/SalamanderGrandPiano" target="_blank" rel="noopener">sfzinstruments</a>. Звук стиснуто в Opus.
+  · Зроблено <a href="https://bilandesign.site" target="_blank" rel="noopener">Bilan Design</a>
+</footer>
+
+<div class="start" id="start">
+  <button id="startBtn">
+    <span class="big">Увімкнути рояль</span>
+    <span class="small" id="startSmall">Браузер дає грати звук тільки після натискання</span>
+  </button>
+</div>
+
+<script src="piano.js"></script>
+</body>
+</html>
