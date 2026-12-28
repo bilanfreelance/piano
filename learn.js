@@ -183,6 +183,7 @@ function fillSongs(selectValue) {
     }
   }
   if (selectValue) sel.value = selectValue;
+  updateStatusBox();
 }
 function fillFilter() {
   const f = $('lnFilter'); const cur = f.value;
