@@ -81,3 +81,42 @@ footer{padding:26px clamp(16px,4vw,48px);color:#6f685e;font-size:12px;border-top
 .start .small{color:var(--muted);font-size:13px}
 
 @media (max-width:700px){.meters{grid-template-columns:repeat(3,1fr)}.key .lbl{display:none}}
+
+/* ---------- Мої мелодії ---------- */
+.melody{border:1px solid var(--line);border-radius:16px;padding:20px;background:linear-gradient(180deg,#18150f,#110f0b);display:flex;flex-direction:column;gap:16px}
+.mel-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.mel-head h2{font:500 22px Georgia,serif}
+.mel-head p{color:var(--muted);font-size:14px;margin-top:4px}
+.mel-actions{display:flex;gap:10px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:11px;border:1px solid #3b332a;background:#1d1914;color:var(--text);font:inherit;font-size:14px;cursor:pointer;transition:border-color .15s,background .15s}
+.btn:hover{border-color:var(--gold)}
+.btn.primary{background:linear-gradient(180deg,#c9a86a,#a9884d);color:#17120b;border-color:#c9a86a;font-weight:600}
+.btn.primary:hover{background:linear-gradient(180deg,#d8b97b,#b6955a)}
+.btn.ghost{background:transparent}
+.btn.sm{padding:6px 11px;font-size:13px;border-radius:9px}
+.btn.danger:hover{border-color:#d9695f;color:#f0a39b}
+#recBtn.rec{background:linear-gradient(180deg,#c9554b,#9e3a32);border-color:#d9695f;color:#fff}
+.msg{padding:10px 14px;border-radius:10px;background:#3a1f1b;border:1px solid #6b3a33;color:#f3c3bc;font-size:14px}
+.rec-panel{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 16px;border:1px solid #4a3c2a;border-radius:12px;background:#0f0d0b}
+.rec-dot{width:10px;height:10px;border-radius:50%;background:#d9695f;animation:pulse 1s infinite}
+.rec-time{font:500 16px ui-monospace,Consolas,monospace;color:var(--ivory)}
+.rec-bar{flex:1;min-width:120px;height:6px;border-radius:6px;background:#2a2520;overflow:hidden}
+.rec-bar i{display:block;height:100%;width:0;background:var(--gold);transition:width .08s}
+.rec-note b{font:500 18px Georgia,serif;color:var(--ivory)}
+.result{display:flex;flex-direction:column;gap:12px;padding:14px;border:1px solid #3b332a;border-radius:12px;background:#0f0d0b}
+.res-top{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+#melName{flex:0 1 280px;background:#17140f;border:1px solid var(--line);border-radius:10px;padding:9px 12px;color:var(--text);font:inherit;outline:none}
+#melName:focus{border-color:var(--gold)}
+.res-info{color:var(--muted);font-size:13px}
+#roll{width:100%;height:180px;border-radius:10px;background:#0a0908;border:1px solid #221e19}
+.res-ctrls{display:flex;gap:20px;align-items:center;flex-wrap:wrap;font-size:14px;color:var(--muted)}
+.res-ctrls label{display:flex;align-items:center;gap:8px}
+.res-ctrls select{padding:6px 8px}
+.speed input{width:120px}
+.res-btns{display:flex;gap:10px;flex-wrap:wrap}
+.mel-list{list-style:none;display:flex;flex-direction:column;gap:8px}
+.mel-list li{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:#0f0d0b}
+.mi b{display:block;font:500 16px Georgia,serif;color:var(--ivory)}
+.mi span{font-size:12px;color:var(--muted)}
+.mb{display:flex;gap:6px;flex-wrap:wrap}
+.mel-empty{color:var(--muted);font-size:14px}

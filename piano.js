@@ -16,6 +16,9 @@ const QUALITY = localStorage.getItem('piano.quality') || 'full';
 const LAYERS = QUALITY === 'lite' ? [3, 9, 16] : [3, 6, 9, 11, 13, 16];
 const CENTER = Object.fromEntries(LAYERS.map(l => [l, (LAYER_RANGE[l][0] + LAYER_RANGE[l][1]) / 2]));
 
+// гучність кожного семпла в перші 0,4 с, щоб сила звуку росла рівно без стрибків між шарами
+const LOUD = {"A0":{"11":0.16544,"13":0.19606,"16":0.26376,"3":0.07113,"6":0.10946,"9":0.1396},"A1":{"11":0.13672,"13":0.16681,"16":0.2294,"3":0.06891,"6":0.10735,"9":0.11703},"A2":{"11":0.14209,"13":0.18927,"16":0.27477,"3":0.06862,"6":0.09551,"9":0.11682},"A3":{"11":0.08006,"13":0.1019,"16":0.14767,"3":0.02457,"6":0.04344,"9":0.05822},"A4":{"11":0.10237,"13":0.11915,"16":0.18784,"3":0.03347,"6":0.06697,"9":0.08263},"A5":{"11":0.07663,"13":0.10005,"16":0.15507,"3":0.01874,"6":0.04132,"9":0.06145},"A6":{"11":0.04414,"13":0.06408,"16":0.11906,"3":0.01221,"6":0.01892,"9":0.03221},"A7":{"11":0.03084,"13":0.04884,"16":0.11331,"3":0.00383,"6":0.01096,"9":0.02068},"C1":{"11":0.14805,"13":0.17769,"16":0.23417,"3":0.09395,"6":0.11395,"9":0.13615},"C2":{"11":0.13735,"13":0.16972,"16":0.2479,"3":0.06682,"6":0.09212,"9":0.11564},"C3":{"11":0.14297,"13":0.1737,"16":0.26363,"3":0.07106,"6":0.09433,"9":0.13151},"C4":{"11":0.18784,"13":0.2182,"16":0.25824,"3":0.06704,"6":0.10305,"9":0.13356},"C5":{"11":0.06105,"13":0.08169,"16":0.12698,"3":0.02428,"6":0.03804,"9":0.04855},"C6":{"11":0.08212,"13":0.0908,"16":0.15076,"3":0.02374,"6":0.03028,"9":0.06194},"C7":{"11":0.04906,"13":0.07974,"16":0.12493,"3":0.0099,"6":0.02266,"9":0.03269},"C8":{"11":0.02042,"13":0.02879,"16":0.05678,"3":0.0079,"6":0.01327,"9":0.01725},"Ds1":{"11":0.16001,"13":0.19032,"16":0.26725,"3":0.07736,"6":0.10741,"9":0.15242},"Ds2":{"11":0.14664,"13":0.17897,"16":0.25711,"3":0.08998,"6":0.11654,"9":0.13897},"Ds3":{"11":0.15499,"13":0.19162,"16":0.27913,"3":0.08292,"6":0.11902,"9":0.14191},"Ds4":{"11":0.11633,"13":0.13668,"16":0.21697,"3":0.05341,"6":0.07554,"9":0.10449},"Ds5":{"11":0.08202,"13":0.11295,"16":0.20516,"3":0.0379,"6":0.04782,"9":0.06311},"Ds6":{"11":0.07823,"13":0.09808,"16":0.14665,"3":0.01806,"6":0.04652,"9":0.0639},"Ds7":{"11":0.02403,"13":0.03475,"16":0.07591,"3":0.00506,"6":0.00869,"9":0.01689},"Fs1":{"11":0.15797,"13":0.19283,"16":0.26615,"3":0.08109,"6":0.11776,"9":0.15017},"Fs2":{"11":0.15781,"13":0.19456,"16":0.28327,"3":0.08147,"6":0.11043,"9":0.1396},"Fs3":{"11":0.08548,"13":0.10123,"16":0.18142,"3":0.03405,"6":0.05699,"9":0.07241},"Fs4":{"11":0.13542,"13":0.17172,"16":0.30035,"3":0.0501,"6":0.08469,"9":0.11374},"Fs5":{"11":0.11137,"13":0.14538,"16":0.23956,"3":0.04257,"6":0.06804,"9":0.08521},"Fs6":{"11":0.05861,"13":0.0748,"16":0.12942,"3":0.01794,"6":0.03037,"9":0.04442},"Fs7":{"11":0.02728,"13":0.03915,"16":0.08029,"3":0.01034,"6":0.01532,"9":0.02227}};
+
 const UNDAMPED_FROM = 90;   // у справжнього рояля верхні струни без демпферів (приблизно від F#6)
 const MAX_VOICES = 110;
 const BASE = 'samples/';
@@ -40,13 +43,14 @@ master.connect(clipper).connect(ctx.destination);
 // шина всіх голосів → бас → колесо модуляції → тремоло
 const dry = ctx.createGain();
 const bass = ctx.createBiquadFilter(); bass.type = 'lowshelf'; bass.frequency.value = 140;
+const body = ctx.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = 230; body.Q.value = 0.9; body.gain.value = 1.8;
 const warmth = ctx.createBiquadFilter(); warmth.type = 'peaking'; warmth.frequency.value = 2600; warmth.Q.value = 0.8; warmth.gain.value = -1.5;
 const tone = ctx.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = 20000; tone.Q.value = 0.5;
 const trem = ctx.createGain();
 const lfo = ctx.createOscillator(); lfo.frequency.value = 5;
 const lfoDepth = ctx.createGain(); lfoDepth.gain.value = 0;
 lfo.connect(lfoDepth).connect(trem.gain); lfo.start();
-dry.connect(bass).connect(warmth).connect(tone).connect(trem);
+dry.connect(bass).connect(body).connect(warmth).connect(tone).connect(trem);
 
 const dryOut = ctx.createGain();
 trem.connect(dryOut).connect(master);
@@ -164,23 +168,27 @@ let curve = 1;
 let relNoise = true, pedNoise = true;
 let resLevel = 0.3;
 
-// плавний перехід між шарами сили удару, щоб тембр не стрибав
-function layerMix(v) {
-  const L = LAYERS;
-  if (v <= CENTER[L[0]]) return [[L[0], 1]];
-  if (v >= CENTER[L[L.length - 1]]) return [[L[L.length - 1], 1]];
-  for (let i = 0; i < L.length - 1; i++) {
-    const c0 = CENTER[L[i]], c1 = CENTER[L[i + 1]];
-    if (v >= c0 && v <= c1) {
-      let f = (v - c0) / (c1 - c0);
-      if (f < 0.2) return [[L[i], 1]];
-      if (f > 0.8) return [[L[i + 1], 1]];
-      f = (f - 0.2) / 0.6;
-      const bump = 1 + 0.35 * f * (1 - f);
-      return [[L[i], (1 - f) * bump], [L[i + 1], f * bump]];
+// один шар на удар: змішування двох записів давало «тонкий» звук через накладання хвиль
+function pickLayer(v) {
+  let best = LAYERS[0];
+  for (const l of LAYERS) if (Math.abs(CENTER[l] - v) < Math.abs(CENTER[best] - v)) best = l;
+  return best;
+}
+// цільова гучність для сили удару v: плавна крива між записаними шарами
+function targetLoud(root, v) {
+  const lv = LOUD[fileName(root)] || {};
+  const pts = LAYERS.filter(l => lv[l]).map(l => [CENTER[l], Math.log(lv[l])]);
+  if (!pts.length) return null;
+  if (v <= pts[0][0]) return Math.exp(pts[0][1]) * Math.pow(v / pts[0][0], 1.6);
+  const last = pts[pts.length - 1];
+  if (v >= last[0]) return Math.exp(last[1]) * Math.pow(v / last[0], 0.8);
+  for (let i = 0; i < pts.length - 1; i++) {
+    if (v >= pts[i][0] && v <= pts[i + 1][0]) {
+      const f = (v - pts[i][0]) / (pts[i + 1][0] - pts[i][0]);
+      return Math.exp(pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f);
     }
   }
-  return [[L[0], 1]];
+  return Math.exp(last[1]);
 }
 function nearestRoot(n) {
   let r = ROOTS[0];
@@ -213,31 +221,25 @@ function noteOn(n, vel) {
   const root = nearestRoot(n);
   const rate = Math.pow(2, (n - root) / 12);
 
-  // повторний удар по тій самій струні: старий звук гасне м'якше, як на справжньому роялі
-  for (const vc of voices) if (vc.note === n && !vc.dead) fadeVoice(vc, 0.12);
+  // повторний удар по тій самій струні: старий звук гаситься швидко, щоб два однакові записи не накладались
+  for (const vc of voices) if (vc.note === n && !vc.dead) fadeVoice(vc, 0.025);
 
+  const [buf, used] = bufferFor(pickLayer(v), root);
+  if (!buf) return;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.playbackRate.value = rate;
   const g = ctx.createGain();
-  g.connect(dry);
-  const srcs = [];
-  const seen = new Set();
-  for (const [layer, w] of layerMix(v)) {
-    const [buf, used] = bufferFor(layer, root);
-    if (!buf || seen.has(used)) continue;
-    seen.add(used);
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    src.playbackRate.value = rate;
-    const lg = ctx.createGain();
-    lg.gain.value = w * Math.min(1.3, Math.max(0.12, Math.pow(v / CENTER[used], 1.1)));
-    src.connect(lg).connect(g);
-    srcs.push(src);
-  }
-  if (!srcs.length) return;
+  const lv = LOUD[fileName(root)] || {};
+  const tl = targetLoud(root, v);
+  let amp = (tl && lv[used]) ? tl / lv[used] : Math.pow(v / CENTER[used], 1.1);
+  g.gain.value = Math.min(1.6, Math.max(0.02, amp));
+  src.connect(g).connect(dry);
+  const srcs = [src];
   const now = ctx.currentTime;
-  srcs.forEach(s => s.start(now));
+  src.start(now);
   const vc = { note: n, srcs, gain: g, vel: v, dead: false, t: now };
-  let ended = 0;
-  srcs.forEach(s => s.onended = () => { if (++ended === srcs.length) { const i = voices.indexOf(vc); if (i >= 0) voices.splice(i, 1); g.disconnect(); } });
+  src.onended = () => { const i = voices.indexOf(vc); if (i >= 0) voices.splice(i, 1); g.disconnect(); };
   voices.push(vc);
 
   let alive = voices.filter(x => !x.dead);
@@ -414,7 +416,8 @@ const KMAP = { KeyA:0, KeyW:1, KeyS:2, KeyE:3, KeyD:4, KeyF:5, KeyT:6, KeyG:7, K
 let octave = 60;
 const kbHeld = {};
 window.addEventListener('keydown', e => {
-  if (e.target.matches('input, select, textarea') && e.code !== 'Space') return;
+  if (e.target.matches('input[type=text], textarea')) return;
+  if (e.target.matches('input, select') && e.code !== 'Space') return;
   if (e.repeat) { if (e.code === 'Space' || KMAP[e.code] !== undefined) e.preventDefault(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code === 'Space') { e.preventDefault(); unlock(); setSustain(true); return; }
@@ -503,6 +506,7 @@ document.getElementById('startBtn').addEventListener('click', unlock);
 ctx.onstatechange = () => { if (ctx.state === 'running') showStart(false); };
 
 document.getElementById('pedalState').textContent = 'Відпущена';
+window.Piano = { ctx, noteOn, noteOff, allOff, setSustain, keyVisual, noteLabel, isReady: () => readyForPlay, unlock };
 initMidi();
 loadAll();
 setTimeout(() => { resConv.buffer = makeResonance(3.5); }, 400);

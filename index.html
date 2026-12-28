@@ -6,7 +6,7 @@
 <title>Рояль · Grand Piano</title>
 <meta name="description" content="Концертний рояль у браузері: підключи MIDI-клавіатуру і грай.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23111'/%3E%3Cpath d='M7 8h4v16H7zM14 8h4v16h-4zM21 8h4v16h-4z' fill='%23f3efe6'/%3E%3Cpath d='M10 8h2.5v9H10zM17 8h2.5v9H17z' fill='%23111'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <div class="grain"></div>
@@ -84,6 +84,60 @@
     <div class="keys" id="keys"></div>
   </section>
 
+  <section class="melody" id="melody">
+    <div class="mel-head">
+      <div>
+        <h2>Мої мелодії</h2>
+        <p>Наспівай мелодію голосом, і рояль її зіграє. Співай чисто, по одній ноті, на «да» або «ла».</p>
+      </div>
+      <div class="mel-actions">
+        <button class="btn primary" id="recBtn">Наспівати мелодію</button>
+        <label class="btn ghost">Завантажити запис<input type="file" id="fileIn" accept="audio/*" hidden></label>
+      </div>
+    </div>
+    <div class="msg" id="melMsg" hidden></div>
+
+    <div class="rec-panel" id="recPanel" hidden>
+      <span class="rec-dot"></span>
+      <span id="recState">Співай, я слухаю</span>
+      <span class="rec-time" id="recTime">0:00</span>
+      <div class="rec-bar"><i id="recLevel"></i></div>
+      <span class="rec-note">Нота: <b id="recNote">—</b></span>
+    </div>
+
+    <div class="result" id="result" hidden>
+      <div class="res-top">
+        <input type="text" id="melName" placeholder="Назва мелодії" maxlength="60">
+        <span class="res-info" id="melInfo"></span>
+      </div>
+      <canvas id="roll"></canvas>
+      <div class="res-ctrls">
+        <label>Октава
+          <select id="melOct">
+            <option value="auto">Сама</option>
+            <option value="-1">−1</option>
+            <option value="0">Як співав</option>
+            <option value="1">+1</option>
+            <option value="2">+2</option>
+          </select>
+        </label>
+        <label class="tog"><input type="checkbox" id="melQuant" checked><span>Вирівняти ритм</span></label>
+        <label class="tog"><input type="checkbox" id="melChords"><span>Акорди лівою рукою</span></label>
+        <label class="speed">Темп <input type="range" id="melSpeed" min="50" max="150" value="100"> <span id="melSpeedVal">100%</span></label>
+      </div>
+      <div class="res-btns">
+        <button class="btn primary" id="melPlay">Грати</button>
+        <button class="btn" id="melSave">Зберегти</button>
+        <button class="btn ghost" id="melMidi">Скачати MIDI для FL Studio</button>
+        <button class="btn ghost" id="melVoice" hidden>Послухати голос</button>
+        <button class="btn ghost" id="melClose">Закрити</button>
+      </div>
+    </div>
+
+    <ul class="mel-list" id="melList"></ul>
+    <p class="mel-empty" id="melEmpty">Поки що мелодій немає. Натисни «Наспівати мелодію».</p>
+  </section>
+
   <section class="help">
     <div>
       <h2>MIDI-клавіатура</h2>
@@ -110,6 +164,7 @@
   </button>
 </div>
 
-<script src="piano.js"></script>
+<script src="piano.js?v=3"></script>
+<script src="melody.js?v=3"></script>
 </body>
 </html>
