@@ -440,10 +440,22 @@ nm.addEventListener('change', () => { showNames = nm.checked; localStorage.setIt
 
 // на весь екран: зверху падають ноти, знизу клавіатура
 const pw = document.querySelector('.piano-wrap');
+function setFs(on) {
+  pw.classList.toggle('fs', on);
+  document.body.classList.toggle('fs-on', on);
+  fsSpd.value = spd.value; fsH.value = hs.value;
+  XS = null; setTimeout(() => XS = null, 250);
+}
 function toggleFull() {
-  if (document.fullscreenElement) { document.exitFullscreen(); return; }
+  if (pw.classList.contains('fs')) {
+    setFs(false);
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    return;
+  }
   if (wrap.hidden) setLearn(true);
-  (pw.requestFullscreen || pw.webkitRequestFullscreen).call(pw);
+  setFs(true);
+  const el = document.documentElement, rq = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (rq) { try { const p = rq.call(el); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
 }
 $('lnFull').addEventListener('click', toggleFull);
 $('fsExit').addEventListener('click', toggleFull);
@@ -452,12 +464,8 @@ const fsSpd = $('fsSpeed'); fsSpd.value = String(speed);
 fsSpd.addEventListener('change', () => { spd.value = fsSpd.value; spd.dispatchEvent(new Event('change')); });
 const fsH = $('fsHands'); fsH.value = hands;
 fsH.addEventListener('change', () => { hs.value = fsH.value; hs.dispatchEvent(new Event('change')); });
-document.addEventListener('fullscreenchange', () => {
-  const on = document.fullscreenElement === pw;
-  pw.classList.toggle('fs', on); XS = null;
-  fsSpd.value = spd.value; fsH.value = hs.value;
-  setTimeout(() => XS = null, 200);
-});
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && pw.classList.contains('fs')) setFs(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && pw.classList.contains('fs')) setFs(false); });
 
 // показати чи сховати режим навчання
 const wrap = $('fallWrap');

@@ -145,7 +145,8 @@ footer{padding:26px clamp(16px,4vw,48px);color:#6f685e;font-size:12px;border-top
 
 /* ---------- На весь екран ---------- */
 .fs-bar{display:none}
-.piano-wrap.fs{display:flex;flex-direction:column;padding:0;border-radius:0;border:0;background:#050505;width:100vw;height:100vh}
+.piano-wrap.fs{position:fixed;inset:0;z-index:50;margin:0;display:flex;flex-direction:column;padding:0;border-radius:0;border:0;background:#050505;width:100vw;height:100vh}
+body.fs-on{overflow:hidden}
 .piano-wrap.fs .lid{display:none}
 .piano-wrap.fs .fs-bar{display:flex;align-items:center;gap:10px;padding:10px 16px;background:#0b0a08;border-bottom:1px solid #1d1a16;color:var(--muted);font-size:14px}
 .piano-wrap.fs .fs-bar #fsTitle{flex:1;color:var(--ivory);font:500 16px Georgia,serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
