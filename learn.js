@@ -282,6 +282,7 @@ function step() {
   raf = requestAnimationFrame(step);
   draw();
   $('lnTime').textContent = song ? `${fmt(t)} / ${fmt(song.end)}` : '';
+  if (pw.classList.contains('fs')) $('fsTitle').textContent = song ? `${song.title} · ${fmt(t)} / ${fmt(song.end)}` : '';
   if (song && !seeking) $('lnSeek').value = Math.round(t / song.end * 1000);
 }
 const fmt = s => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
@@ -336,15 +337,20 @@ function draw() {
     if (n.t > t + span) break;
     if (n.t + n.d < t - 0.2) continue;
     const [x, kw, black] = XS[n.n];
-    const y2 = h - (n.t - t) * pps, y1 = h - (n.t + n.d - t) * pps;
+    const y2 = h - (n.t - t) * pps;
+    let y1 = h - (n.t + n.d - t) * pps;
+    // між нотами на одній клавіші завжди видно проміжок
+    if (n._next !== null && n._next !== undefined) y1 = Math.max(y1, h - (n._next - t) * pps + 7);
+    if (y2 - y1 < 4) y1 = y2 - 4;
     const pad = black ? 1 : 2;
     const col = n.h === 'r' ? [232, 201, 122] : [122, 176, 216];
     const active = n.t <= t && n.t + n.d > t;
     const dim = !practiced(n.h) && hands !== 'both-listen' ? 0.35 : 1;
-    g.shadowColor = `rgba(${col},${active ? 0.9 : 0.5})`; g.shadowBlur = active ? 18 : 8;
+    g.shadowColor = `rgba(${col},0.9)`; g.shadowBlur = active ? 12 : 0;
     g.fillStyle = `rgba(${col},${(active ? 0.55 : 0.16) * dim})`;
     g.strokeStyle = `rgba(${col},${0.95 * dim})`; g.lineWidth = 1.5;
-    const rx = x + pad, rw = Math.max(3, kw - pad * 2), ry = Math.max(-10, y1 + 1), rh = Math.max(4, y2 - y1 - 3);
+    const rx = x + pad, rw = Math.max(3, kw - pad * 2), ry = y1, rh = y2 - y1;
+    if (ry > h) continue;
     g.beginPath(); g.roundRect ? g.roundRect(rx, ry, rw, rh, 4) : g.rect(rx, ry, rw, rh); g.fill(); g.stroke();
     g.shadowBlur = 0;
     if (showNames && rh > 14 && rw > 9) {
@@ -365,7 +371,7 @@ window.addEventListener('resize', () => { XS = null; });
 
 // ================= Інтерфейс =================
 const btn = $('lnPlay');
-function updateBtn() { btn.textContent = playing ? 'Пауза' : 'Грати'; }
+function updateBtn() { btn.textContent = playing ? 'Пауза' : 'Грати'; const f = $('fsPlay'); if (f) f.textContent = playing ? 'Пауза' : 'Грати'; }
 async function openSong() {
   playing = false; updateBtn(); releaseAuto();
   $('lnInfo').textContent = 'Завантажую…';
@@ -387,6 +393,7 @@ async function openSong() {
       }
     });
     s.notes = s.notes.filter(n => !drop.has(n));
+    Object.values(byKey).forEach(list => list.forEach((n, i) => n._next = list[i + 1] ? list[i + 1].t : null));
     s.end = Math.max(...s.notes.map(n => n.t + n.d), 1);
     // у файлі немає педалі: ставимо її на кожну нову басову ноту, як грає піаніст
     if (!s.pedal.length) {
@@ -430,6 +437,27 @@ const applySV = () => { P.setSongVolume(Math.pow(sv.value / 100, 1.6)); localSto
 sv.addEventListener('input', applySV); applySV();
 const nm = $('lnNames'); nm.checked = showNames;
 nm.addEventListener('change', () => { showNames = nm.checked; localStorage.setItem('piano.learnNames', showNames ? '1' : '0'); });
+
+// на весь екран: зверху падають ноти, знизу клавіатура
+const pw = document.querySelector('.piano-wrap');
+function toggleFull() {
+  if (document.fullscreenElement) { document.exitFullscreen(); return; }
+  if (wrap.hidden) setLearn(true);
+  (pw.requestFullscreen || pw.webkitRequestFullscreen).call(pw);
+}
+$('lnFull').addEventListener('click', toggleFull);
+$('fsExit').addEventListener('click', toggleFull);
+$('fsPlay').addEventListener('click', () => btn.click());
+const fsSpd = $('fsSpeed'); fsSpd.value = String(speed);
+fsSpd.addEventListener('change', () => { spd.value = fsSpd.value; spd.dispatchEvent(new Event('change')); });
+const fsH = $('fsHands'); fsH.value = hands;
+fsH.addEventListener('change', () => { hs.value = fsH.value; hs.dispatchEvent(new Event('change')); });
+document.addEventListener('fullscreenchange', () => {
+  const on = document.fullscreenElement === pw;
+  pw.classList.toggle('fs', on); XS = null;
+  fsSpd.value = spd.value; fsH.value = hs.value;
+  setTimeout(() => XS = null, 200);
+});
 
 // показати чи сховати режим навчання
 const wrap = $('fallWrap');
