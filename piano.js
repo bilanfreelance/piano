@@ -69,7 +69,36 @@ function setDrive(k) {
   drvIn.gain.value = 3 + 14 * k; drvOut.gain.value = 0.16 - 0.06 * k;
   drvIn.connect(drv).connect(drvOut);
 }
-dry.connect(bass).connect(body).connect(warmth).connect(bright).connect(hp).connect(drvIn); drvOut.connect(pTone).connect(tone).connect(trem);
+// обробка для пресета в стилі Nexus: у решти пресетів усе це нейтральне (0 дБ, компресор і хорус вимкнені)
+const mud = ctx.createBiquadFilter(); mud.type = 'peaking'; mud.frequency.value = 320; mud.Q.value = 1.0; mud.gain.value = 0;
+const presence = ctx.createBiquadFilter(); presence.type = 'peaking'; presence.frequency.value = 3200; presence.Q.value = 0.9; presence.gain.value = 0;
+const air = ctx.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 9500; air.gain.value = 0;
+// компресор шини: робить звук щільним і рівним; перемикається гучністю двох гілок
+const COMP_MAKEUP = 0.85;   // компресор Chrome сам додає гучності, тут лише вирівнюємо з Classic
+const cIn = ctx.createGain(), cOut = ctx.createGain(), cDry = ctx.createGain(), cWet = ctx.createGain();
+const busComp = ctx.createDynamicsCompressor();
+busComp.threshold.value = -16; busComp.knee.value = 12; busComp.ratio.value = 2.5; busComp.attack.value = 0.003; busComp.release.value = 0.22;
+cDry.gain.value = 1; cWet.gain.value = 0;
+cIn.connect(cDry).connect(cOut); cIn.connect(busComp).connect(cWet).connect(cOut);
+// легкий стерео-хорус (подвоєння): ліва копія йде вправо, права вліво, з повільним плаванням затримки
+const chIn = ctx.createGain(), chOut = ctx.createGain(), chWet = ctx.createGain(); chWet.gain.value = 0;
+chIn.channelCountMode = 'explicit'; chIn.channelCount = 2;
+chIn.connect(chOut);
+{
+  const sp = ctx.createChannelSplitter(2), mg = ctx.createChannelMerger(2);
+  chIn.connect(sp);
+  [[0, 1, 0.013, 0.31, 0.0008], [1, 0, 0.019, 0.43, 0.001]].forEach(([from, to, dt, rate, depth]) => {
+    const d = ctx.createDelay(0.05); d.delayTime.value = dt;
+    const o = ctx.createOscillator(); o.frequency.value = rate;
+    const og = ctx.createGain(); og.gain.value = depth;
+    o.connect(og).connect(d.delayTime); o.start();
+    sp.connect(d, from); d.connect(mg, 0, to);
+  });
+  mg.connect(chWet).connect(chOut);
+}
+dry.connect(bass).connect(body).connect(warmth).connect(bright).connect(hp).connect(drvIn);
+drvOut.connect(pTone).connect(tone).connect(mud).connect(presence).connect(air).connect(cIn);
+cOut.connect(chIn); chOut.connect(trem);
 
 // окрема гучність для мелодії в режимі навчання
 // мелодія з файлу йде через свій фільтр і компресор: бас не глушить верх і нічого не перевантажується
@@ -105,7 +134,8 @@ const resSend = ctx.createGain(); resSend.gain.value = 1;
 widen.connect(resSend).connect(resConv).connect(resWet).connect(master);
 resWet.connect(convolver);
 
-function makeHall(seconds, rate = 2.6) {
+function makeHall(seconds, rate = 2.6, opt = {}) {
+  const pre = Math.floor((opt.pre || 0) * ctx.sampleRate);   // затримка перед відлунням: зал звучить більшим
   const sr = ctx.sampleRate, len = Math.floor(sr * seconds);
   const buf = ctx.createBuffer(2, len, sr);
   // ранні відбиття від стін, різні для лівого і правого каналу
@@ -117,11 +147,11 @@ function makeHall(seconds, rate = 2.6) {
       const t = i / sr;
       const fade = t < 0.02 ? t / 0.02 : 1;
       const decay = Math.exp(-t * rate);
-      const k = 0.5 + 0.45 * Math.exp(-t * 2.0);  // з часом відлуння темнішає
+      const k = opt.bright ? 0.7 + 0.25 * Math.exp(-t * 1.2) : 0.5 + 0.45 * Math.exp(-t * 2.0);  // з часом відлуння темнішає
       lp = lp * (1 - k) + (Math.random() * 2 - 1) * k;
-      d[i] = lp * decay * fade * 0.5;
+      if (i + pre < len) d[i + pre] = lp * decay * fade * 0.5;
     }
-    taps.forEach(([t, a]) => { const i = Math.floor((t + (c ? 0.0031 : 0)) * sr); d[i] += a * (Math.random() < 0.5 ? 1 : -1); });
+    taps.forEach(([t, a]) => { const i = pre + Math.floor((t + (c ? 0.0031 : 0)) * sr); if (i < len) d[i] += a * (Math.random() < 0.5 ? 1 : -1); });
   }
   return buf;
 }
@@ -643,6 +673,7 @@ document.getElementById('pedalState').textContent = 'Відпущена';
 // ================= Пресети звуку =================
 const PRESETS = [
   { group: 'Фортепіано', id: 'classic',   name: 'Classic Grand Piano',  inst: 'classic',  bass: 45, rev: 22 },
+  { group: 'Фортепіано', id: 'nexus',     name: 'Nexus Style Grand',    inst: 'classic',  bass: 60, rev: 36, hall: 'lush', hp: 32, bright: 1.5, body: 0.5, presence: 3, air: 3.5, mud: -2.5, comp: 1, chorus: 0.18, width: 1.45, sub: 0.18 },
   { group: 'Фортепіано', id: 'epic',      name: 'Epic Grand',           inst: 'classic',  bass: 85, rev: 34, hall: 'cathedral', oct: 0.32, sub: 0.55, width: 1.35, body: 3 },
   { group: 'Фортепіано', id: 'cinematic', name: 'Cinematic Dark',       inst: 'classic',  bass: 75, rev: 45, hall: 'cathedral', oct: 0.4, sub: 0.4, pad: 0.5, padTone: 900, tone: 3800, width: 1.3 },
   { group: 'Фортепіано', id: 'felt',      name: 'Felt Piano (м\'яке)',   inst: 'classic',  bass: 55, rev: 26, tone: 1700, body: 3, bright: -4 },
@@ -727,7 +758,14 @@ function applyPreset(p, keepSliders) {
   pTone.frequency.setTargetAtTime(p.tone || 20000, t, 0.05);
   body.gain.setTargetAtTime(1.8 + (p.body || 0), t, 0.05);
   setWidth(p.width || 1);
-  if (p.hall === 'cathedral') { if (!HALLS.cathedral) HALLS.cathedral = makeHall(6, 1.05); convolver.buffer = HALLS.cathedral; }
+  mud.gain.setTargetAtTime(p.mud || 0, t, 0.05);
+  presence.gain.setTargetAtTime(p.presence || 0, t, 0.05);
+  air.gain.setTargetAtTime(p.air || 0, t, 0.05);
+  cDry.gain.setTargetAtTime(p.comp ? 0 : 1, t, 0.03);
+  cWet.gain.setTargetAtTime(p.comp ? COMP_MAKEUP : 0, t, 0.03);
+  chWet.gain.setTargetAtTime(p.chorus || 0, t, 0.05);
+  if (p.hall === 'lush') { if (!HALLS.lush) HALLS.lush = makeHall(4.6, 1.45, { pre: 0.028, bright: true }); convolver.buffer = HALLS.lush; }
+  else if (p.hall === 'cathedral') { if (!HALLS.cathedral) HALLS.cathedral = makeHall(6, 1.05); convolver.buffer = HALLS.cathedral; }
   else convolver.buffer = HALLS.hall;
   if (!keepSliders) {
     bassEl.value = p.bass; rev.value = p.rev;

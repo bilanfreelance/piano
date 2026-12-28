@@ -13,6 +13,7 @@
 Джерело: https://archive.org/details/SalamanderGrandPianoV3 ,
 розкладка від https://github.com/sfzinstruments/SalamanderGrandPiano .
 Зміни: файли перетворено з FLAC в Opus, обрізано тишу на початку, хвости вкорочено до 7–12 секунд із плавним згасанням.
+Пресет «Nexus Style Grand» грає на цих самих семплах Salamander з власною обробкою у браузері (еквалайзер, компресор, легкий хорус, більший зал); звуків плагіна Nexus у сайті немає.
 
 ### Інші пресети
 - Splendid Grand Piano (Steinway), семпли Akai, суспільне надбання: https://github.com/sfzinstruments/SplendidGrandPiano
