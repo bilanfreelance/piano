@@ -146,13 +146,40 @@ function fillSongs(selectValue) {
   const sung = sungMelodies();
   if (sung.length) { const g = og('Наспівані мелодії'); sung.forEach(s => opt(g, 'sung:' + s.id, s.name)); }
   if (builtin.length) {
-    const g = og('Класика');
-    builtin.slice().sort((a, b) => a.difficulty - b.difficulty).forEach((s, i) =>
-      opt(g, 'b:' + s.file, `${s.name} · ${'●'.repeat(s.difficulty)}${'○'.repeat(5 - s.difficulty)}`));
+    const q = ($('lnSearch').value || '').trim().toLowerCase();
+    const flt = $('lnFilter').value;
+    let list = builtin.filter(x => !q || (x.name + ' ' + x.title + ' ' + x.composer + ' ' + x.opus).toLowerCase().includes(q));
+    if (flt === 'pop') list = list.filter(x => x.pop !== null).sort((a, b) => a.pop - b.pop);
+    else if (flt.startsWith('mood:')) list = list.filter(x => x.moods.includes(flt.slice(5)));
+    else if (flt.startsWith('c:')) list = list.filter(x => x.composer === flt.slice(2));
+    else if (flt.startsWith('d:')) list = list.filter(x => x.difficulty === +flt.slice(2));
+    const label = x => `${x.name} · ${'●'.repeat(x.difficulty)}${'○'.repeat(5 - x.difficulty)}`;
+    if (flt === 'pop' || flt.startsWith('mood:')) { const g = og(`Знайдено: ${list.length}`); list.forEach(x => opt(g, 'b:' + x.file, label(x))); }
+    else {
+      const by = {};
+      list.forEach(x => (by[x.composer] = by[x.composer] || []).push(x));
+      Object.keys(by).sort((a, b) => by[b].length - by[a].length).forEach(c => {
+        const g = og(`${c} (${by[c].length})`);
+        by[c].sort((a, b) => a.difficulty - b.difficulty || a.name.localeCompare(b.name)).forEach(x => opt(g, 'b:' + x.file, label(x)));
+      });
+    }
   }
   if (selectValue) sel.value = selectValue;
 }
-fetch('songs/songs.json').then(r => r.json()).then(l => { builtin = l; fillSongs(localStorage.getItem('piano.learnLast') || 'b:songs/mutopia-37.mid'); }).catch(() => fillSongs());
+function fillFilter() {
+  const f = $('lnFilter'); const cur = f.value;
+  const MOODS = { cheerful: 'Веселі', calm: 'Спокійні', sad: 'Сумні', romantic: 'Романтичні', epic: 'Епічні', mysterious: 'Загадкові', festive: 'Святкові', screen: 'З кіно і реклами' };
+  const cnt = {}; builtin.forEach(x => cnt[x.composer] = (cnt[x.composer] || 0) + 1);
+  f.innerHTML = '<option value="all">Усі мелодії (' + builtin.length + ')</option><option value="pop">Найвідоміші</option>' +
+    '<optgroup label="Настрій">' + Object.entries(MOODS).map(([k, v]) => `<option value="mood:${k}">${v}</option>`).join('') + '</optgroup>' +
+    '<optgroup label="Складність">' + [1,2,3,4,5].map(d => `<option value="d:${d}">${'●'.repeat(d)}${'○'.repeat(5 - d)}</option>`).join('') + '</optgroup>' +
+    '<optgroup label="Композитор">' + Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]).map(c => `<option value="c:${c}">${c} (${cnt[c]})</option>`).join('') + '</optgroup>';
+  f.value = cur || localStorage.getItem('piano.learnFilter') || 'pop';
+  if (!f.value) f.value = 'pop';
+}
+$('lnFilter').addEventListener('change', () => { localStorage.setItem('piano.learnFilter', $('lnFilter').value); fillSongs(); if (sel.value) openSong(); });
+$('lnSearch').addEventListener('input', () => { const keep = sel.value; fillSongs(keep); });
+fetch('songs/songs.json').then(r => r.json()).then(l => { builtin = l; fillFilter(); fillSongs(localStorage.getItem('piano.learnLast') || 'b:songs/mutopia-37.mid'); if (!sel.value && sel.options.length) sel.selectedIndex = 0; if (!wrap.hidden) openSong(); }).catch(() => fillSongs());
 
 async function loadSelected() {
   const v = sel.value; if (!v) return null;
