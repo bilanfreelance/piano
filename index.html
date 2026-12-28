@@ -36,6 +36,21 @@
       <input type="range" id="rev" min="0" max="100" value="22">
     </div>
     <div class="ctrl">
+      <label for="bass">Бас</label>
+      <input type="range" id="bass" min="0" max="100" value="45">
+    </div>
+    <div class="ctrl">
+      <label for="res">Резонанс струн з педаллю</label>
+      <input type="range" id="res" min="0" max="100" value="50">
+    </div>
+    <div class="ctrl">
+      <label for="modMode">Колесо модуляції</label>
+      <select id="modMode">
+        <option value="muffle">Приглушення (як повсть)</option>
+        <option value="trem">Тремоло (пульсація)</option>
+      </select>
+    </div>
+    <div class="ctrl">
       <label for="curve">Чутливість клавіш</label>
       <select id="curve">
         <option value="0.6">Дуже чутлива</option>
@@ -59,6 +74,7 @@
       <div class="meter"><span>Педаль</span><b id="pedalState">—</b></div>
       <div class="meter"><span>Нота</span><b id="noteName">—</b></div>
       <div class="meter"><span>Сила</span><b id="velVal">—</b></div>
+      <div class="meter"><span>Модуляція</span><b id="modVal">0%</b></div>
       <div class="meter"><span>Затримка</span><b id="latVal">—</b></div>
     </div>
   </section>
@@ -71,7 +87,7 @@
   <section class="help">
     <div>
       <h2>MIDI-клавіатура</h2>
-      <p>Під'єднай клавіатуру по USB до того, як відкриєш сторінку, або просто встав її зараз. Працює в Chrome і Edge. Педаль сустейну підтримується, ліва педаль теж.</p>
+      <p>Під'єднай клавіатуру по USB до того, як відкриєш сторінку, або просто встав її зараз. Працює в Chrome і Edge. Педаль сустейну підтримується, ліва педаль теж. Колесо модуляції приглушує звук або дає тремоло, вибір у налаштуваннях.</p>
     </div>
     <div>
       <h2>Клавіатура ноутбука</h2>

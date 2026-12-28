@@ -22,33 +22,92 @@ const BASE = 'samples/';
 
 // ---------- Аудіо ----------
 const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
-const master = ctx.createGain();
-const limiter = ctx.createDynamicsCompressor();
-limiter.threshold.value = -6; limiter.knee.value = 6; limiter.ratio.value = 12;
-limiter.attack.value = 0.002; limiter.release.value = 0.2;
-master.connect(limiter).connect(ctx.destination);
 
-const dry = ctx.createGain();      // сюди йдуть усі голоси
+// м'яке обмеження піків без затримки (компресор браузера додає ~6 мс)
+const clipper = ctx.createWaveShaper();
+clipper.curve = (() => {
+  const n = 4096, c = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n - 1)) * 2 - 1, a = Math.abs(x), k = 0.75;
+    const y = a < k ? a : k + (1 - k) * Math.tanh((a - k) / (1 - k));
+    c[i] = Math.sign(x) * y;
+  }
+  return c;
+})();
+const master = ctx.createGain();
+master.connect(clipper).connect(ctx.destination);
+
+// шина всіх голосів → бас → колесо модуляції → тремоло
+const dry = ctx.createGain();
+const bass = ctx.createBiquadFilter(); bass.type = 'lowshelf'; bass.frequency.value = 140;
+const warmth = ctx.createBiquadFilter(); warmth.type = 'peaking'; warmth.frequency.value = 2600; warmth.Q.value = 0.8; warmth.gain.value = -1.5;
+const tone = ctx.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = 20000; tone.Q.value = 0.5;
+const trem = ctx.createGain();
+const lfo = ctx.createOscillator(); lfo.frequency.value = 5;
+const lfoDepth = ctx.createGain(); lfoDepth.gain.value = 0;
+lfo.connect(lfoDepth).connect(trem.gain); lfo.start();
+dry.connect(bass).connect(warmth).connect(tone).connect(trem);
+
 const dryOut = ctx.createGain();
-dry.connect(dryOut).connect(master);
+trem.connect(dryOut).connect(master);
+
+// зал
 const convolver = ctx.createConvolver();
 const wet = ctx.createGain();
-dry.connect(convolver).connect(wet).connect(master);
-convolver.buffer = makeHall(2.6);
+trem.connect(convolver).connect(wet).connect(master);
+convolver.buffer = makeHall(3.2);
+
+// резонанс струн: коли педаль натиснута, інші струни звучать у відповідь
+const resConv = ctx.createConvolver();
+const resWet = ctx.createGain(); resWet.gain.value = 0;
+const resSend = ctx.createGain(); resSend.gain.value = 1;
+trem.connect(resSend).connect(resConv).connect(resWet).connect(master);
+resWet.connect(convolver);
 
 function makeHall(seconds) {
   const sr = ctx.sampleRate, len = Math.floor(sr * seconds);
   const buf = ctx.createBuffer(2, len, sr);
+  // ранні відбиття від стін, різні для лівого і правого каналу
+  const taps = [[0.011,0.5],[0.017,0.38],[0.023,0.42],[0.031,0.3],[0.039,0.33],[0.047,0.22],[0.058,0.2],[0.071,0.16]];
   for (let c = 0; c < 2; c++) {
     const d = buf.getChannelData(c);
     let lp = 0;
     for (let i = 0; i < len; i++) {
       const t = i / sr;
-      const pre = t < 0.012 ? 0 : 1;              // невелика затримка перед відлунням
-      const decay = Math.exp(-t * 3.1);
-      const k = 0.55 + 0.4 * Math.exp(-t * 2.2); // з часом звук темнішає
+      const fade = t < 0.02 ? t / 0.02 : 1;
+      const decay = Math.exp(-t * 2.6);
+      const k = 0.5 + 0.45 * Math.exp(-t * 2.0);  // з часом відлуння темнішає
       lp = lp * (1 - k) + (Math.random() * 2 - 1) * k;
-      d[i] = lp * decay * pre * 0.6;
+      d[i] = lp * decay * fade * 0.5;
+    }
+    taps.forEach(([t, a]) => { const i = Math.floor((t + (c ? 0.0031 : 0)) * sr); d[i] += a * (Math.random() < 0.5 ? 1 : -1); });
+  }
+  return buf;
+}
+
+function makeResonance(seconds) {
+  // набір струн рояля, які загасають: кожна відгукується на свою частоту
+  const sr = ctx.sampleRate, len = Math.floor(sr * seconds);
+  const buf = ctx.createBuffer(2, len, sr);
+  for (let c = 0; c < 2; c++) {
+    const d = buf.getChannelData(c);
+    for (let n = 21; n <= 108; n++) {
+      const f0 = 440 * Math.pow(2, (n - 69) / 12);
+      for (let h = 1; h <= 4; h++) {
+        const f = f0 * h * (1 + 0.0004 * h * h);
+        if (f > sr * 0.45) break;
+        const amp = (1 / h) * (n < 60 ? 1 : 0.55) * (c ? 0.9 + Math.random() * 0.2 : 1);
+        const tau = 0.6 + 2.6 * (108 - n) / 87;
+        const k = Math.exp(-1 / (tau * sr));
+        const w = 2 * Math.PI * f / sr, cw = Math.cos(w), sw = Math.sin(w);
+        const ph = Math.random() * 2 * Math.PI;
+        let sn = Math.sin(ph), cs = Math.cos(ph), a = amp;
+        for (let i = 0; i < len; i++) {
+          d[i] += a * sn;
+          const ns = sn * cw + cs * sw; cs = cs * cw - sn * sw; sn = ns; a *= k;
+          if (a < 1e-4) break;
+        }
+      }
     }
   }
   return buf;
@@ -103,14 +162,25 @@ let sustain = false;
 let soft = false;
 let curve = 1;
 let relNoise = true, pedNoise = true;
+let resLevel = 0.3;
 
-function pickLayer(v) {
-  let best = null, bd = 1e9;
-  for (const l of LAYERS) {
-    const d = Math.abs(CENTER[l] - v);
-    if (d < bd) { bd = d; best = l; }
+// плавний перехід між шарами сили удару, щоб тембр не стрибав
+function layerMix(v) {
+  const L = LAYERS;
+  if (v <= CENTER[L[0]]) return [[L[0], 1]];
+  if (v >= CENTER[L[L.length - 1]]) return [[L[L.length - 1], 1]];
+  for (let i = 0; i < L.length - 1; i++) {
+    const c0 = CENTER[L[i]], c1 = CENTER[L[i + 1]];
+    if (v >= c0 && v <= c1) {
+      let f = (v - c0) / (c1 - c0);
+      if (f < 0.2) return [[L[i], 1]];
+      if (f > 0.8) return [[L[i + 1], 1]];
+      f = (f - 0.2) / 0.6;
+      const bump = 1 + 0.35 * f * (1 - f);
+      return [[L[i], (1 - f) * bump], [L[i + 1], f * bump]];
+    }
   }
-  return best;
+  return [[L[0], 1]];
 }
 function nearestRoot(n) {
   let r = ROOTS[0];
@@ -132,7 +202,7 @@ function fadeVoice(vc, tau) {
   vc.gain.gain.cancelScheduledValues(t);
   vc.gain.gain.setValueAtTime(vc.gain.gain.value, t);
   vc.gain.gain.setTargetAtTime(0, t, tau);
-  try { vc.src.stop(t + tau * 8); } catch (e) {}
+  vc.srcs.forEach(s => { try { s.stop(t + tau * 8); } catch (e) {} });
 }
 
 function noteOn(n, vel) {
@@ -140,27 +210,36 @@ function noteOn(n, vel) {
   if (ctx.state !== 'running') { showStart(true); return; }
   let v = 127 * Math.pow(Math.max(1, vel) / 127, curve);
   if (soft) v *= 0.78;
-  const layer = pickLayer(v);
   const root = nearestRoot(n);
-  const [buf, usedLayer] = bufferFor(layer, root);
-  if (!buf) return;
+  const rate = Math.pow(2, (n - root) / 12);
 
-  // повторний удар по тій самій струні: старий звук швидко гаситься
-  for (const vc of voices) if (vc.note === n && !vc.dead) fadeVoice(vc, 0.05);
+  // повторний удар по тій самій струні: старий звук гасне м'якше, як на справжньому роялі
+  for (const vc of voices) if (vc.note === n && !vc.dead) fadeVoice(vc, 0.12);
 
-  const src = ctx.createBufferSource();
-  src.buffer = buf;
-  src.playbackRate.value = Math.pow(2, (n - root) / 12);
   const g = ctx.createGain();
-  const amp = Math.min(1.3, Math.max(0.12, Math.pow(v / CENTER[usedLayer], 1.1)));
-  g.gain.value = amp;
-  src.connect(g).connect(dry);
-  src.start();
-  const vc = { note: n, src, gain: g, vel: v, dead: false, t: ctx.currentTime };
-  src.onended = () => { const i = voices.indexOf(vc); if (i >= 0) voices.splice(i, 1); };
+  g.connect(dry);
+  const srcs = [];
+  const seen = new Set();
+  for (const [layer, w] of layerMix(v)) {
+    const [buf, used] = bufferFor(layer, root);
+    if (!buf || seen.has(used)) continue;
+    seen.add(used);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = rate;
+    const lg = ctx.createGain();
+    lg.gain.value = w * Math.min(1.3, Math.max(0.12, Math.pow(v / CENTER[used], 1.1)));
+    src.connect(lg).connect(g);
+    srcs.push(src);
+  }
+  if (!srcs.length) return;
+  const now = ctx.currentTime;
+  srcs.forEach(s => s.start(now));
+  const vc = { note: n, srcs, gain: g, vel: v, dead: false, t: now };
+  let ended = 0;
+  srcs.forEach(s => s.onended = () => { if (++ended === srcs.length) { const i = voices.indexOf(vc); if (i >= 0) voices.splice(i, 1); g.disconnect(); } });
   voices.push(vc);
 
-  // ліміт поліфонії: гасимо найстаріші
   let alive = voices.filter(x => !x.dead);
   while (alive.length > MAX_VOICES) { fadeVoice(alive[0], 0.03); alive = voices.filter(x => !x.dead); }
 
@@ -196,6 +275,7 @@ function noteOff(n) {
 function setSustain(on) {
   if (on === sustain) return;
   sustain = on;
+  resWet.gain.setTargetAtTime(on ? resLevel : 0, ctx.currentTime, on ? 0.15 : 0.06);
   document.getElementById('pedalState').textContent = on ? 'Натиснута' : 'Відпущена';
   if (pedNoise && ctx.state === 'running') {
     const name = (on ? 'pedalD' : 'pedalU') + (Math.random() < 0.5 ? 1 : 2);
@@ -206,6 +286,28 @@ function setSustain(on) {
     const released = new Set();
     for (const vc of voices) if (!vc.dead && !held.has(vc.note)) { damp(vc); released.add(vc.note); }
   }
+}
+
+// колесо модуляції
+let modMode = localStorage.getItem('piano.mod') || 'muffle';
+let modVal = 0;
+function setMod(m) {
+  modVal = m;
+  const t = ctx.currentTime;
+  if (modMode === 'muffle') {
+    // 0 = рояль як є, вгору = звук глухіший, ніби під повстю
+    tone.frequency.setTargetAtTime(20000 * Math.pow(0.03, m), t, 0.03);
+    lfoDepth.gain.setTargetAtTime(0, t, 0.03); trem.gain.setTargetAtTime(1, t, 0.03);
+  } else {
+    // тремоло: чим вище колесо, тим глибше і частіше пульсує гучність
+    tone.frequency.setTargetAtTime(20000, t, 0.03);
+    const depth = 0.45 * m;
+    lfoDepth.gain.setTargetAtTime(depth, t, 0.03);
+    trem.gain.setTargetAtTime(1 - depth, t, 0.03);
+    lfo.frequency.setTargetAtTime(3 + 7 * m, t, 0.05);
+  }
+  const el = document.getElementById('modVal');
+  if (el) el.textContent = Math.round(m * 100) + '%';
 }
 
 function allOff() {
@@ -227,6 +329,7 @@ function onMidi(e) {
   else if (cmd === 0xb0) {
     if (d1 === 64) setSustain(d2 >= 64);
     else if (d1 === 67) soft = d2 >= 64;
+    else if (d1 === 1) setMod(d2 / 127);
     else if (d1 === 120 || d1 === 123) { allOff(); }
   }
 }
@@ -333,12 +436,26 @@ window.addEventListener('blur', () => { Object.keys(kbHeld).forEach(c => { noteO
 // ---------- Інтерфейс ----------
 const vol = document.getElementById('vol');
 const rev = document.getElementById('rev');
-const applyVol = () => master.gain.setTargetAtTime(Math.pow(vol.value / 100, 2) * 1.6, ctx.currentTime, 0.02);
+const applyVol = () => master.gain.setTargetAtTime(Math.pow(vol.value / 100, 2) * 1.25, ctx.currentTime, 0.02);
 const applyRev = () => { const r = rev.value / 100; wet.gain.setTargetAtTime(r * 0.9, ctx.currentTime, 0.02); dryOut.gain.setTargetAtTime(1 - r * 0.25, ctx.currentTime, 0.02); };
 const restore = (el, key) => { const v = localStorage.getItem(key); if (v !== null) el.value = v; el.addEventListener('input', () => localStorage.setItem(key, el.value)); };
 restore(vol, 'piano.vol'); restore(rev, 'piano.rev');
 vol.addEventListener('input', applyVol); rev.addEventListener('input', applyRev);
 applyVol(); applyRev();
+
+const bassEl = document.getElementById('bass');
+restore(bassEl, 'piano.bass');
+const applyBass = () => bass.gain.setTargetAtTime(bassEl.value / 10, ctx.currentTime, 0.02);
+bassEl.addEventListener('input', applyBass); applyBass();
+
+const resEl = document.getElementById('res');
+restore(resEl, 'piano.res');
+const applyRes = () => { resLevel = resEl.value / 100 * 0.6; if (sustain) resWet.gain.setTargetAtTime(resLevel, ctx.currentTime, 0.05); };
+resEl.addEventListener('input', applyRes); applyRes();
+
+const modSel = document.getElementById('modMode');
+modSel.value = modMode;
+modSel.addEventListener('change', () => { modMode = modSel.value; localStorage.setItem('piano.mod', modMode); setMod(modVal); });
 
 const curveSel = document.getElementById('curve');
 restore(curveSel, 'piano.curve');
@@ -388,4 +505,5 @@ ctx.onstatechange = () => { if (ctx.state === 'running') showStart(false); };
 document.getElementById('pedalState').textContent = 'Відпущена';
 initMidi();
 loadAll();
+setTimeout(() => { resConv.buffer = makeResonance(3.5); }, 400);
 })();
