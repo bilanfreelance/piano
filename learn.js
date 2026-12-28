@@ -294,7 +294,7 @@ function draw() {
   g.strokeStyle = '#ffffff0d'; g.lineWidth = 1;
   for (let n = 24; n <= 108; n += 12) { const x = XS[n][0] + 0.5; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
   if (!song) return;
-  const span = 3.2;                       // скільки секунд мелодії видно зверху
+  const span = 4.5;                       // скільки секунд мелодії видно зверху: ноти падають повільно
   const pps = h / span;
   for (const n of song.notes) {
     if (n.t > t + span) break;
@@ -308,7 +308,7 @@ function draw() {
     g.shadowColor = `rgba(${col},${active ? 0.9 : 0.5})`; g.shadowBlur = active ? 18 : 8;
     g.fillStyle = `rgba(${col},${(active ? 0.55 : 0.16) * dim})`;
     g.strokeStyle = `rgba(${col},${0.95 * dim})`; g.lineWidth = 1.5;
-    const rx = x + pad, rw = Math.max(3, kw - pad * 2), ry = Math.max(-10, y1), rh = Math.max(4, y2 - y1);
+    const rx = x + pad, rw = Math.max(3, kw - pad * 2), ry = Math.max(-10, y1 + 1), rh = Math.max(4, y2 - y1 - 3);
     g.beginPath(); g.roundRect ? g.roundRect(rx, ry, rw, rh, 4) : g.rect(rx, ry, rw, rh); g.fill(); g.stroke();
     g.shadowBlur = 0;
     if (showNames && rh > 14 && rw > 9) {
@@ -337,6 +337,20 @@ async function openSong() {
     const s = await loadSelected();
     if (!s) { $('lnInfo').textContent = ''; return; }
     s.notes.forEach(n => { n._on = false; n._auto = false; });
+    // на одній клавіші ноти не накладаються: прибираємо дублі й обрізаємо попередню перед наступною
+    const byKey = {};
+    s.notes.forEach(n => (byKey[n.n] = byKey[n.n] || []).push(n));
+    const drop = new Set();
+    Object.values(byKey).forEach(list => {
+      list.sort((a, b) => a.t - b.t);
+      for (let i = 0; i < list.length - 1; i++) {
+        const a = list[i], b = list[i + 1];
+        if (b.t - a.t < 0.03) { a.d = Math.max(a.d, b.d); a.v = Math.max(a.v, b.v); drop.add(b); list.splice(i + 1, 1); i--; continue; }
+        const gap = Math.min(0.08, (b.t - a.t) * 0.25);
+        if (a.t + a.d > b.t - gap) a.d = Math.max(0.04, b.t - a.t - gap);
+      }
+    });
+    s.notes = s.notes.filter(n => !drop.has(n));
     s.end = Math.max(...s.notes.map(n => n.t + n.d), 1);
     // у файлі немає педалі: ставимо її на кожну нову басову ноту, як грає піаніст
     if (!s.pedal.length) {
