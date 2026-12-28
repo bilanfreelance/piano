@@ -23,5 +23,12 @@
 ### Мелодії для навчання
 Mutopia Project (https://www.mutopiaproject.org): ліцензія і хто набрав ноти вказані в songs/songs.json біля кожної. Файли CC BY-SA лишаються під тією ж ліцензією.
 
+### Мої пісні
+Список у songs/my-songs.json, статус кожного твору можна змінити в застосунку.
+- Бах, BWV 999: Mutopia Project, набрав Jakob Bagterp, CC0. Перенесено з ре мінору (гітарна версія) в до мінор.
+- Бетховен, Місячна соната, ч. 1: Mutopia Project, набрав Stewart Holmes, CC BY-SA 2.5.
+- Шопен, вальс op. 34 № 2 і ноктюрн op. 55 № 1: First Editions of Fryderyk Chopin's Music, Copyright 2017-2021 The Fryderyk Chopin Institute (https://nifc.pl), https://chopinscores.org, https://github.com/pl-wnifc/humdrum-chopin-first-editions , ліцензія CC BY 4.0. Перетворено з Humdrum у MIDI.
+- BWV 926, Фантазія-експромт і Прелюдія op. 28 № 4 взяті з бібліотеки Mutopia вище.
+
 ### Аудіо в ноти
 Basic Pitch від Spotify, Apache 2.0 (vendor/BASIC-PITCH-LICENSE).

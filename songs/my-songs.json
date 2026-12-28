@@ -1,0 +1,66 @@
+[
+ {
+  "id": "bwv999",
+  "name": "Бах · Маленька прелюдія до мінор, BWV 999",
+  "status": "Вивчив повну",
+  "file": "songs/mine/bach-bwv999.mid",
+  "credit": "Бах. Ноти набрав Jakob Bagterp для Mutopia Project, ліцензія CC0 (суспільне надбання). Перенесено з ре мінору (гітарна версія) в оригінальний до мінор.",
+  "source": "https://github.com/MutopiaProject/MutopiaProject/tree/master/ftp/BachJS/BWV999/Bach_Prelude_BWV999"
+ },
+ {
+  "id": "moonlight",
+  "name": "Бетховен · Місячна соната, ч. 1, op. 27 № 2",
+  "status": "Не повна",
+  "file": "songs/mine/beethoven-op27-2-1.mid",
+  "credit": "Бетховен. Ноти набрав Stewart Holmes для Mutopia Project, ліцензія CC BY-SA 2.5. Оригінал, не спрощена версія.",
+  "source": "https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=276"
+ },
+ {
+  "id": "hwv483",
+  "name": "Гендель · Капричіо соль мінор, HWV 483",
+  "status": "Не повна",
+  "file": null,
+  "credit": "Вільного MIDI поки не знайшов. Якщо маєш свій файл, додай його кнопкою «Додати MIDI або MP3»."
+ },
+ {
+  "id": "op34n2",
+  "name": "Шопен · Вальс ля мінор, op. 34 № 2",
+  "status": "Не повна",
+  "file": "songs/mine/chopin-op34-2.mid",
+  "credit": "Шопен. Ноти з першого видання (Breitkopf & Härtel), цифрова версія Інституту Фридерика Шопена, chopinscores.org, ліцензія CC BY 4.0.",
+  "source": "https://github.com/pl-wnifc/humdrum-chopin-first-editions"
+ },
+ {
+  "id": "op55n1",
+  "name": "Шопен · Ноктюрн фа мінор, op. 55 № 1",
+  "status": "Не повна",
+  "file": "songs/mine/chopin-op55-1.mid",
+  "credit": "Шопен. Ноти з першого видання (Breitkopf & Härtel), цифрова версія Інституту Фридерика Шопена, chopinscores.org, ліцензія CC BY 4.0.",
+  "source": "https://github.com/pl-wnifc/humdrum-chopin-first-editions"
+ },
+ {
+  "id": "bwv926",
+  "name": "Бах · Маленька прелюдія ре мінор, BWV 926",
+  "status": "Не повна",
+  "lib": "songs/mutopia-69.mid"
+ },
+ {
+  "id": "noct20",
+  "name": "Шопен · Ноктюрн до-дієз мінор № 20 (посмертний)",
+  "status": "Не повна",
+  "file": null,
+  "credit": "Вільного MIDI поки не знайшов. Якщо маєш свій файл, додай його кнопкою «Додати MIDI або MP3»."
+ },
+ {
+  "id": "op66",
+  "name": "Шопен · Фантазія-експромт, op. 66",
+  "status": "Не повна",
+  "lib": "songs/mutopia-1693.mid"
+ },
+ {
+  "id": "op28n4",
+  "name": "Шопен · Прелюдія мі мінор, op. 28 № 4",
+  "status": "Погано пам'ятаю",
+  "lib": "songs/mutopia-468.mid"
+ }
+]

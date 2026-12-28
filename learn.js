@@ -129,6 +129,15 @@ const mySongs = () => { try { return JSON.parse(localStorage.getItem(STORE)) || 
 const pack = notes => notes.map(n => [n.n, +n.t.toFixed(3), +n.d.toFixed(3), n.v, n.h === 'r' ? 1 : 0]);
 const unpack = a => a.map(([n, t, d, v, h]) => ({ n, t, d, v, h: h ? 'r' : 'l' }));
 let builtin = [];
+// «Мої пісні»: твори, які я вчу, зі статусом (статус можна змінити, він зберігається в браузері)
+let myList = [];
+const STATUS_KEY = 'piano.myStatus';
+const STATUSES = ['Вивчив повну', 'Не повна', "Погано пам'ятаю"];
+const myStatus = x => { try { return (JSON.parse(localStorage.getItem(STATUS_KEY)) || {})[x.id] || x.status; } catch (e) { return x.status; } };
+function setMyStatus(id, st) {
+  let o = {}; try { o = JSON.parse(localStorage.getItem(STATUS_KEY)) || {}; } catch (e) {}
+  o[id] = st; localStorage.setItem(STATUS_KEY, JSON.stringify(o));
+}
 const sel = $('lnSong');
 
 function sungMelodies() {
@@ -141,6 +150,14 @@ function fillSongs(selectValue) {
   sel.innerHTML = '';
   const og = (label) => { const g = document.createElement('optgroup'); g.label = label; sel.appendChild(g); return g; };
   const opt = (g, v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; g.appendChild(o); };
+  if (myList.length) {
+    const g = og('Мої пісні');
+    myList.forEach(x => {
+      const has = x.file || x.lib;
+      opt(g, 'mine:' + x.id, `${x.name} · ${myStatus(x)}${has ? '' : ' · нема файлу'}`);
+      if (!has) g.lastChild.disabled = true;
+    });
+  }
   const mine = mySongs();
   if (mine.length) { const g = og('Мої файли'); mine.forEach(s => opt(g, 'my:' + s.id, s.name)); }
   const sung = sungMelodies();
@@ -179,7 +196,8 @@ function fillFilter() {
 }
 $('lnFilter').addEventListener('change', () => { localStorage.setItem('piano.learnFilter', $('lnFilter').value); fillSongs(); if (sel.value) openSong(); });
 $('lnSearch').addEventListener('input', () => { const keep = sel.value; fillSongs(keep); if (sel.value && (!song || song.key !== sel.value)) openSong(); });
-fetch('songs/songs.json').then(r => r.json()).then(l => { builtin = l; fillFilter(); fillSongs(localStorage.getItem('piano.learnLast') || 'b:songs/mutopia-37.mid'); if (!sel.value && sel.options.length) sel.selectedIndex = 0; if (!wrap.hidden) openSong(); }).catch(() => fillSongs());
+fetch('songs/my-songs.json').then(r => r.json()).then(l => { myList = l; const last = localStorage.getItem('piano.learnLast'); fillSongs(sel.value || last); if (last && last.startsWith('mine:') && sel.value === last && !wrap.hidden && (!song || song.key !== last)) openSong(); updateStatusBox(); }).catch(() => {});
+fetch('songs/songs.json').then(r => r.json()).then(l => { builtin = l; fillFilter(); fillSongs(localStorage.getItem('piano.learnLast') || 'b:songs/mutopia-37.mid'); if (!sel.value && sel.options.length) sel.selectedIndex = 0; if (!wrap.hidden) openSong(); updateStatusBox(); }).catch(() => fillSongs());
 
 async function loadSelected() {
   const v = sel.value; if (!v) return null;
@@ -190,6 +208,16 @@ async function loadSelected() {
     const m = parseMidi(buf);
     assignHands(m.notes);
     return { title: meta.name, credit: `${meta.composer}. Ноти набрав ${meta.typesetBy} для Mutopia Project, ліцензія ${meta.license}.`, source: meta.source, notes: m.notes, pedal: m.pedal };
+  }
+  if (v.startsWith('mine:')) {
+    const x = myList.find(s => 'mine:' + s.id === v);
+    if (!x || !(x.file || x.lib)) return null;
+    const meta = x.lib && builtin.find(s => s.file === x.lib);
+    const buf = await (await fetch(x.file || x.lib)).arrayBuffer();
+    const m = parseMidi(buf);
+    assignHands(m.notes);
+    const credit = meta ? `${meta.composer}. Ноти набрав ${meta.typesetBy} для Mutopia Project, ліцензія ${meta.license}.` : (x.credit || '');
+    return { title: x.name, credit, source: meta ? meta.source : x.source, notes: m.notes, pedal: m.pedal };
   }
   if (v.startsWith('my:')) {
     const s = mySongs().find(x => 'my:' + x.id === v);
@@ -532,7 +560,19 @@ $('lnDelete').addEventListener('click', () => {
   localStorage.setItem(STORE, JSON.stringify(mySongs().filter(x => 'my:' + x.id !== v)));
   fillSongs(); openSong();
 });
-sel.addEventListener('change', () => { $('lnDelete').hidden = !sel.value.startsWith('my:'); });
+sel.addEventListener('change', () => { $('lnDelete').hidden = !sel.value.startsWith('my:'); updateStatusBox(); });
+function updateStatusBox() {
+  const box = $('lnStatus'); if (!box) return;
+  const x = myList.find(s => 'mine:' + s.id === sel.value);
+  box.hidden = !x;
+  if (x) box.value = myStatus(x);
+}
+if ($('lnStatus')) {
+  $('lnStatus').innerHTML = STATUSES.map(s => `<option>${s}</option>`).join('');
+  $('lnStatus').addEventListener('change', e => {
+    const id = sel.value.slice(5); setMyStatus(id, e.target.value); fillSongs(sel.value);
+  });
+}
 $('lnExport').addEventListener('click', () => {
   if (!song) return;
   // MIDI з двома доріжками: права і ліва рука
