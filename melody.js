@@ -56,12 +56,15 @@ const sleep0 = () => new Promise(r => setTimeout(r, 0));
 async function analyze(samples, sr, onProgress) {
   const x = resample(samples, sr);
   const frames = Math.max(0, Math.floor((x.length - WIN) / HOP));
-  const f0 = new Float32Array(frames), rms = new Float32Array(frames);
+  const f0 = new Float32Array(frames), rms = new Float32Array(frames), rmsS = new Float32Array(frames);
   for (let i = 0; i < frames; i++) {
     const off = i * HOP;
     let s = 0;
     for (let j = 0; j < WIN; j++) s += x[off + j] * x[off + j];
     rms[i] = Math.sqrt(s / WIN);
+    let q = 0; const o2 = off + (WIN >> 1) - 128;
+    for (let j = 0; j < 256; j++) q += x[o2 + j] * x[o2 + j];
+    rmsS[i] = Math.sqrt(q / 256);
   }
   const loud = [...rms].sort((a, b) => a - b)[Math.floor(frames * 0.95)] || 0;
   const gate = Math.max(0.004, loud * 0.12);
@@ -80,7 +83,7 @@ async function analyze(samples, sr, onProgress) {
   for (let i = 0; i < frames; i++) {
     if (!mf[i]) continue;
     const w = [];
-    for (let j = i - 3; j <= i + 3; j++) if (j >= 0 && j < frames && mf[j]) w.push(mf[j]);
+    for (let j = i - 4; j <= i + 4; j++) if (j >= 0 && j < frames && mf[j]) w.push(mf[j]);
     sm[i] = median(w);
   }
   // октавні стрибки (типова помилка розпізнавання): притягуємо до сусідів
@@ -97,43 +100,82 @@ async function analyze(samples, sr, onProgress) {
   const tune = Math.atan2(cs, cc) / (2 * Math.PI);
   for (let i = 0; i < frames; i++) if (sm[i]) sm[i] -= tune;
 
-  // ділимо на ноти: за висотою і за новим складом (сплеск гучності)
-  const notes = [];
-  let cur = null, gap = 0;
+  // ділимо на ноти: нова нота, коли висота стабільно змінилась або почався новий склад
   const hopS = HOP / SR;
-  const close = () => {
-    if (cur && cur.frames.length * hopS >= 0.07) {
-      const n = Math.round(median(cur.frames));
-      notes.push({ n, t: cur.start * hopS, d: (cur.end - cur.start + 1) * hopS, e: cur.peak });
-    }
-    cur = null;
+  const segs = [];
+  let cur = null, gap = 0, dev = 0;
+  const pitchOf = fr => {           // висота за серединою ноти, без ковзань на початку і в кінці
+    const a = Math.floor(fr.length * 0.25), b = Math.max(a + 1, Math.ceil(fr.length * 0.85));
+    return median(fr.slice(a, b));
   };
+  const close = () => { if (cur) segs.push(cur); cur = null; dev = 0; };
   for (let i = 0; i < frames; i++) {
     const v = sm[i];
+    if (!v) { if (cur && ++gap > 6) close(); continue; }
     let onset = false;
-    if (cur && v) {
+    if (cur && cur.frames.length > 8) {
       let mn = 1e9;
-      for (let j = Math.max(0, i - 6); j < i; j++) mn = Math.min(mn, rms[j]);
-      onset = rms[i] > mn * 2.2 && mn < cur.peak * 0.45 && rms[i] > gate * 1.5;
+      for (let j = Math.max(0, i - 8); j < i; j++) mn = Math.min(mn, rms[j]);
+      onset = rms[i] > mn * 2.5 && mn < cur.peak * 0.35 && rms[i] > gate * 2;
     }
-    if (!v) {
-      if (cur && ++gap > 4) close();
-      continue;
+    if (cur) {
+      const ref = median(cur.frames.slice(-15));
+      if (Math.abs(v - ref) > 0.55) dev++; else dev = 0;
+      if (dev >= 5 || onset) {            // відхилення тримається ~50 мс: це вже інша нота
+        const back = onset ? 0 : dev - 1;
+        const moved = cur.frames.splice(cur.frames.length - back, back);
+        cur.end -= back;
+        close();
+        cur = { start: i - back, end: i - 1, frames: moved, peak: 0 };
+      }
     }
-    if (cur && (Math.abs(v - median(cur.frames.slice(-12))) > 0.65 || onset)) close();
-    if (!cur) { cur = { start: i, end: i, frames: [], peak: 0 }; }
+    if (!cur) cur = { start: i, end: i, frames: [], peak: 0 };
     gap = 0;
     cur.frames.push(v); cur.end = i; cur.peak = Math.max(cur.peak, rms[i]);
   }
   close();
-
-  // зливаємо коротенькі ковзання голосу між нотами
+  // новий склад на тій самій ноті («ла-ла»): гучність просідає і знову росте
+  const split = [];
+  for (const sg of segs) {
+    let pk = 0, lastCut = sg.start, minI = -1, minV = 1e9, dipping = false;
+    for (let i = sg.start; i <= sg.end; i++) {
+      const r = rmsS[i];
+      if (!dipping) {
+        pk = Math.max(pk, r);
+        if (r < pk * 0.62 && i - lastCut > 8) { dipping = true; minV = r; minI = i; }
+      } else {
+        if (r < minV) { minV = r; minI = i; }
+        if (r > minV * 1.45 && r > pk * 0.7) {
+          split.push({ start: lastCut, end: minI - 1, frames: sm.slice(lastCut, minI).filter(Boolean), peak: pk, cut: true });
+          lastCut = minI; pk = r; dipping = false;
+        } else if (i - minI > 25) { dipping = false; pk = Math.max(r, minV); }
+      }
+    }
+    let pk2 = 0; for (let i = lastCut; i <= sg.end; i++) pk2 = Math.max(pk2, rmsS[i]);
+    split.push({ start: lastCut, end: sg.end, frames: sm.slice(lastCut, sg.end + 1).filter(Boolean), peak: pk2 || sg.peak });
+  }
+  let notes = split.filter(sg => sg.frames.length).map(sg => ({
+    n: Math.round(pitchOf(sg.frames)), t: sg.start * hopS, d: (sg.end - sg.start + 1) * hopS, e: sg.peak, cut: !!sg.cut
+  }));
+  // коротенькі шматочки (ковзання голосу, приголосні) приклеюємо до сусідньої ноти
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < notes.length; i++) {
+      const n = notes[i];
+      if (n.d >= 0.11) continue;
+      const p = notes[i - 1], q = notes[i + 1];
+      const pg = p ? n.t - (p.t + p.d) : 9, qg = q ? q.t - (n.t + n.d) : 9;
+      if (p && pg < 0.06 && (pg <= qg || !q)) { p.d = n.t + n.d - p.t; notes.splice(i--, 1); }
+      else if (q && qg < 0.06) { q.d = q.t + q.d - n.t; q.t = n.t; notes.splice(i--, 1); }
+      else if (n.d < 0.08) notes.splice(i--, 1);
+    }
+  }
+  // сусідні однакові ноти без паузи і без нового складу зливаємо
   for (let i = notes.length - 2; i >= 0; i--) {
     const a = notes[i], b = notes[i + 1];
-    if (b.d < 0.1 && b.t - (a.t + a.d) < 0.05) { a.d = b.t + b.d - a.t; notes.splice(i + 1, 1); }
+    if (a.n === b.n && !a.cut && b.t - (a.t + a.d) < 0.03) { a.d = b.t + b.d - a.t; a.cut = b.cut; notes.splice(i + 1, 1); }
   }
   const maxE = Math.max(...notes.map(n => n.e), 1e-6);
-  notes.forEach(n => { n.v = Math.round(60 + 45 * Math.sqrt(n.e / maxE)); delete n.e; });
+  notes.forEach(n => { n.v = Math.round(68 + 30 * Math.sqrt(n.e / maxE)); delete n.e; delete n.cut; });
   if (notes.length) { const t0 = notes[0].t; notes.forEach(n => n.t = +(n.t - t0).toFixed(3)); }
   onProgress && onProgress(1);
   return notes;
@@ -230,6 +272,11 @@ function build(m) {
   const med = median(notes.map(n => n.n));
   const shift = 12 * (m.octave === 'auto' ? Math.max(0, Math.round((67 - med) / 12)) : +m.octave);
   notes.forEach(n => n.n = Math.min(108, Math.max(21, n.n + shift)));
+  // легато: нота звучить до наступної, як грає піаніст, а не обривається
+  if (m.legato !== false) for (let i = 0; i < notes.length - 1; i++) {
+    const gapN = notes[i + 1].t - (notes[i].t + notes[i].d);
+    if (gapN > 0 && gapN < 0.5) notes[i].d = notes[i + 1].t - notes[i].t;
+  }
   const key = detectKey(notes);
   const barLen = g * 8;
   const chords = m.chords ? chordsFor(notes, key, barLen) : [];
@@ -325,7 +372,7 @@ fetch('melodies.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : []).th
 
 // ================= Інтерфейс =================
 let current = null;          // мелодія в редакторі
-let voiceUrl = null;
+let voiceUrl = null, voiceExt = '.webm';
 const recBtn = $('recBtn'), recPanel = $('recPanel'), result = $('result');
 const roll = $('roll'), rctx = roll.getContext('2d');
 
@@ -334,7 +381,7 @@ function settingsFromUI() {
 }
 function applyToUI(m) {
   $('melOct').value = m.octave ?? 'auto';
-  $('melQuant').checked = m.quant ?? true;
+  $('melQuant').checked = m.quant ?? false;
   $('melChords').checked = m.chords ?? false;
   $('melSpeed').value = m.speed ?? 100;
   $('melSpeedVal').textContent = ($('melSpeed').value) + '%';
@@ -389,7 +436,7 @@ function openEditor(m, isNew) {
   applyToUI(m);
   result.hidden = false;
   $('melSave').textContent = isNew ? 'Зберегти' : 'Зберегти зміни';
-  $('melVoice').hidden = !(isNew && voiceUrl);
+  $('melVoice').hidden = $('melVoiceDl').hidden = !(isNew && voiceUrl);
   refresh();
   result.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
@@ -405,6 +452,11 @@ $('melPlay').addEventListener('click', () => {
 });
 $('melMidi').addEventListener('click', () => current && current.score.notes.length && toMidi(current.score, $('melName').value || 'Моя мелодія'));
 $('melVoice').addEventListener('click', () => { if (voiceUrl) new Audio(voiceUrl).play(); });
+$('melVoiceDl').addEventListener('click', () => {
+  if (!voiceUrl) return;
+  const a = document.createElement('a'); a.href = voiceUrl;
+  a.download = ($('melName').value || 'golos') + (voiceExt || '.webm'); a.click();
+});
 $('melSave').addEventListener('click', () => {
   if (!current) return;
   const list = loadList();
@@ -451,7 +503,7 @@ async function startRec() {
   P.unlock();
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
   } catch (e) {
     alertMsg('Немає доступу до мікрофона. Дозволь мікрофон для цієї сторінки в адресному рядку браузера.');
     return;
@@ -522,10 +574,11 @@ async function handleAudio(blob, isNew) {
     if (audio.numberOfChannels > 1) { const c2 = audio.getChannelData(1); mono = new Float32Array(ch.length); for (let i = 0; i < ch.length; i++) mono[i] = (ch[i] + c2[i]) / 2; }
     if (voiceUrl) URL.revokeObjectURL(voiceUrl);
     voiceUrl = URL.createObjectURL(blob);
+    voiceExt = blob.name ? blob.name.slice(blob.name.lastIndexOf('.')) : (/ogg/.test(blob.type) ? '.ogg' : /mp4/.test(blob.type) ? '.m4a' : '.webm');
     const notes = await analyze(mono, audio.sampleRate, p => { $('recLevel').style.width = Math.round(p * 100) + '%'; });
     recPanel.hidden = true;
     $('recState').textContent = 'Співай, я слухаю';
-    openEditor({ notes, octave: 'auto', quant: true, chords: false, speed: 100, name: '' }, isNew);
+    openEditor({ notes, octave: 'auto', quant: false, chords: false, speed: 100, name: '' }, isNew);
   } catch (err) {
     console.error(err);
     recPanel.hidden = true;
