@@ -42,6 +42,7 @@ master.connect(clipper).connect(ctx.destination);
 
 // шина всіх голосів → бас → колесо модуляції → тремоло
 const dry = ctx.createGain();
+dry.channelCountMode = 'explicit'; dry.channelCount = 2;   // моно-семпли інструментів грають в обидва канали
 const bass = ctx.createBiquadFilter(); bass.type = 'lowshelf'; bass.frequency.value = 140;
 const body = ctx.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = 230; body.Q.value = 0.9; body.gain.value = 1.8;
 const warmth = ctx.createBiquadFilter(); warmth.type = 'peaking'; warmth.frequency.value = 2600; warmth.Q.value = 0.8; warmth.gain.value = -1.5;
@@ -53,7 +54,22 @@ lfo.connect(lfoDepth).connect(trem.gain); lfo.start();
 const bright = ctx.createBiquadFilter(); bright.type = 'highshelf'; bright.frequency.value = 5000; bright.gain.value = 0;
 const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 20; hp.Q.value = 0.5;
 const pTone = ctx.createBiquadFilter(); pTone.type = 'lowpass'; pTone.frequency.value = 20000; pTone.Q.value = 0.4;
-dry.connect(bass).connect(body).connect(warmth).connect(bright).connect(hp).connect(pTone).connect(tone).connect(trem);
+// перегруз для електрогітари: вимкнений, поки пресет його не попросить
+// криву не міняємо в старому вузлі (деякі браузери це забороняють), а ставимо новий
+const drvIn = ctx.createGain(), drvOut = ctx.createGain();
+let drv = null;
+drvIn.connect(drvOut);
+function setDrive(k) {
+  drvIn.disconnect();
+  if (drv) { drv.disconnect(); drv = null; }
+  if (!k) { drvIn.gain.value = 1; drvOut.gain.value = 1; drvIn.connect(drvOut); return; }
+  const n = 2048, c = new Float32Array(n), h = 2.5 + 3 * k;
+  for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; c[i] = Math.tanh(h * x) / Math.tanh(h); }
+  drv = ctx.createWaveShaper(); drv.oversample = '4x'; drv.curve = c;
+  drvIn.gain.value = 3 + 14 * k; drvOut.gain.value = 0.16 - 0.06 * k;
+  drvIn.connect(drv).connect(drvOut);
+}
+dry.connect(bass).connect(body).connect(warmth).connect(bright).connect(hp).connect(drvIn); drvOut.connect(pTone).connect(tone).connect(trem);
 
 // окрема гучність для мелодії в режимі навчання
 // мелодія з файлу йде через свій фільтр і компресор: бас не глушить верх і нічого не перевантажується
@@ -240,7 +256,7 @@ function fadeVoice(vc, tau) {
   vc.srcs.forEach(s => { try { s.stop(t + end); } catch (e) {} });
 }
 
-// ---------- інші інструменти (Steinway, Yamaha C3, електропіано) ----------
+// ---------- інші інструменти (Steinway, Yamaha C3, електропіано, гітари, оркестр…) ----------
 let INST = 'classic', MAN = null;
 const altBuf = {};
 function regionFor(layer, n) {
@@ -268,8 +284,8 @@ function altSample(n, v) {
   else if (v >= pts[pts.length - 1][0]) tl = Math.exp(pts[pts.length - 1][1]) * Math.pow(v / pts[pts.length - 1][0], 0.8);
   else for (let i = 0; i < pts.length - 1; i++) if (v >= pts[i][0] && v <= pts[i + 1][0]) { const f = (v - pts[i][0]) / (pts[i + 1][0] - pts[i][0]); tl = Math.exp(pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f); }
   const own = MAN.loud[r[3]] || 0.1;
-  const norm = (MAN.norm || 1);
-  return { buf: altBuf[r[3]], rate: Math.pow(2, (n - r[2] + r[4] / 100) / 12), amp: norm * tl / own };
+  const norm = (MAN.norm || 1) * (MAN.env ? MAN.env.gain : 1);
+  return { buf: altBuf[r[3]], rate: Math.pow(2, (n - r[2] + r[4] / 100) / 12), amp: norm * tl / own, loop: r.length > 7 ? [r[6], r[7]] : null };
 }
 function classicSample(n, v) {
   const root = nearestRoot(n);
@@ -299,13 +315,24 @@ function noteOn(n, vel, bus) {
   const g = ctx.createGain();
   g.connect(bus === 'song' ? songBus : dry);
   const now = ctx.currentTime;
+  const env = (INST !== 'classic' && MAN && MAN.env) ? MAN.env : null;
+  // довгі ноти (смички, духові, орган) вступають м'яко
+  if (env && env.att > 0.004) { g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(1, now + env.att); }
+  // тихий удар звучить темніше: у струнних і духових один запис на всі сили
+  let into = g;
+  if (env && env.vf) {
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.5;
+    f.frequency.value = 700 + 15000 * Math.pow(v / 127, 1.8);
+    f.connect(g); into = f;
+  }
   const srcs = [];
   const addSrc = (smp, gain, cents) => {
     const src = ctx.createBufferSource();
     src.buffer = smp.buf;
     src.playbackRate.value = smp.rate * Math.pow(2, (cents || 0) / 1200);
+    if (smp.loop) { src.loop = true; src.loopStart = smp.loop[0]; src.loopEnd = smp.loop[1]; }
     const lg = ctx.createGain(); lg.gain.value = Math.min(1.6, Math.max(0.01, smp.amp)) * gain;
-    src.connect(lg).connect(g); src.start(now); srcs.push(src);
+    src.connect(lg).connect(into); src.start(now); srcs.push(src);
   };
   addSrc(main, 1, 0);
   // подвоєння октавою нижче: глибший, «епічніший» бас
@@ -345,6 +372,11 @@ function noteOn(n, vel, bus) {
 
 function damp(vc) {
   if (vc.dead) return;
+  const env = (INST !== 'classic' && MAN && MAN.env) ? MAN.env : null;
+  if (env) {
+    if (env.ring) return;                    // маримба, дзвіночки, арфа, калімба звучать до кінця
+    fadeVoice(vc, env.rel / 3); return;
+  }
   if (!FX.epiano && vc.note >= UNDAMPED_FROM) return;   // ці струни дзвенять далі
   const tau = FX.epiano ? 0.05 : 0.06 + 0.12 * (1 - (vc.note - 21) / 87); // басові струни гасяться трохи довше
   fadeVoice(vc, tau);
@@ -370,7 +402,8 @@ function noteOff(n) {
 function setSustain(on) {
   if (on === sustain) return;
   sustain = on;
-  resWet.gain.setTargetAtTime(on ? resLevel : 0, ctx.currentTime, on ? 0.15 : 0.06);
+  const pianoLike = !(INST !== 'classic' && MAN && MAN.env);
+  resWet.gain.setTargetAtTime(on && pianoLike ? resLevel : 0, ctx.currentTime, on ? 0.15 : 0.06);
   document.getElementById('pedalState').textContent = on ? 'Натиснута' : 'Відпущена';
   if (pedNoise && ctx.state === 'running') {
     const name = (on ? 'pedalD' : 'pedalU') + (Math.random() < 0.5 ? 1 : 2);
@@ -609,24 +642,50 @@ document.getElementById('pedalState').textContent = 'Відпущена';
 
 // ================= Пресети звуку =================
 const PRESETS = [
-  { id: 'classic',   name: 'Classic Grand Piano',  inst: 'classic',  bass: 45, rev: 22 },
-  { id: 'epic',      name: 'Epic Grand',           inst: 'classic',  bass: 85, rev: 34, hall: 'cathedral', oct: 0.32, sub: 0.55, width: 1.35, body: 3 },
-  { id: 'cinematic', name: 'Cinematic Dark',       inst: 'classic',  bass: 75, rev: 45, hall: 'cathedral', oct: 0.4, sub: 0.4, pad: 0.5, padTone: 900, tone: 3800, width: 1.3 },
-  { id: 'felt',      name: 'Felt Piano (м\'яке)',   inst: 'classic',  bass: 55, rev: 26, tone: 1700, body: 3, bright: -4 },
-  { id: 'ambient',   name: 'Ambient Piano Pad',    inst: 'classic',  bass: 55, rev: 55, hall: 'cathedral', pad: 1, padTone: 1600, width: 1.4 },
-  { id: 'octaves',   name: 'Octave Grand',         inst: 'classic',  bass: 65, rev: 28, oct: 0.6, width: 1.2 },
-  { id: 'honky',     name: 'Honky-Tonk',           inst: 'classic',  bass: 40, rev: 12, detune: 14, bright: 3 },
-  { id: 'lofi',      name: 'Lo-fi Piano',          inst: 'classic',  bass: 50, rev: 18, tone: 3200, hp: 140, detune: 6, width: 0.8 },
-  { id: 'steinway',  name: 'Concert Steinway',     inst: 'steinway', bass: 45, rev: 25 },
-  { id: 'stbright',  name: 'Steinway Bright Pop',  inst: 'steinway', bass: 50, rev: 14, bright: 4 },
-  { id: 'stcath',    name: 'Steinway Cathedral',   inst: 'steinway', bass: 70, rev: 60, hall: 'cathedral', width: 1.3, sub: 0.25 },
-  { id: 'yamaha',    name: 'Yamaha C3 Studio',     inst: 'yamaha',   bass: 45, rev: 12 },
-  { id: 'yaepic',    name: 'Yamaha C3 Epic Hall',  inst: 'yamaha',   bass: 80, rev: 38, hall: 'cathedral', oct: 0.25, sub: 0.45, width: 1.3 },
-  { id: 'wurli',     name: 'Wurlitzer Electric',   inst: 'wurli',    bass: 45, rev: 16, epiano: true, width: 1.2 },
-  { id: 'wurlidream',name: 'Dream Wurlitzer',      inst: 'wurli',    bass: 50, rev: 50, hall: 'cathedral', pad: 0.5, padTone: 1200, epiano: true, width: 1.4 },
-  { id: 'cp80',      name: 'Yamaha CP80 Electric', inst: 'cp80',     bass: 45, rev: 18, epiano: true },
+  { group: 'Фортепіано', id: 'classic',   name: 'Classic Grand Piano',  inst: 'classic',  bass: 45, rev: 22 },
+  { group: 'Фортепіано', id: 'epic',      name: 'Epic Grand',           inst: 'classic',  bass: 85, rev: 34, hall: 'cathedral', oct: 0.32, sub: 0.55, width: 1.35, body: 3 },
+  { group: 'Фортепіано', id: 'cinematic', name: 'Cinematic Dark',       inst: 'classic',  bass: 75, rev: 45, hall: 'cathedral', oct: 0.4, sub: 0.4, pad: 0.5, padTone: 900, tone: 3800, width: 1.3 },
+  { group: 'Фортепіано', id: 'felt',      name: 'Felt Piano (м\'яке)',   inst: 'classic',  bass: 55, rev: 26, tone: 1700, body: 3, bright: -4 },
+  { group: 'Фортепіано', id: 'ambient',   name: 'Ambient Piano Pad',    inst: 'classic',  bass: 55, rev: 55, hall: 'cathedral', pad: 1, padTone: 1600, width: 1.4 },
+  { group: 'Фортепіано', id: 'octaves',   name: 'Octave Grand',         inst: 'classic',  bass: 65, rev: 28, oct: 0.6, width: 1.2 },
+  { group: 'Фортепіано', id: 'honky',     name: 'Honky-Tonk',           inst: 'classic',  bass: 40, rev: 12, detune: 14, bright: 3 },
+  { group: 'Фортепіано', id: 'lofi',      name: 'Lo-fi Piano',          inst: 'classic',  bass: 50, rev: 18, tone: 3200, hp: 140, detune: 6, width: 0.8 },
+  { group: 'Фортепіано', id: 'steinway',  name: 'Concert Steinway',     inst: 'steinway', bass: 45, rev: 25 },
+  { group: 'Фортепіано', id: 'stbright',  name: 'Steinway Bright Pop',  inst: 'steinway', bass: 50, rev: 14, bright: 4 },
+  { group: 'Фортепіано', id: 'stcath',    name: 'Steinway Cathedral',   inst: 'steinway', bass: 70, rev: 60, hall: 'cathedral', width: 1.3, sub: 0.25 },
+  { group: 'Фортепіано', id: 'yamaha',    name: 'Yamaha C3 Studio',     inst: 'yamaha',   bass: 45, rev: 12 },
+  { group: 'Фортепіано', id: 'yaepic',    name: 'Yamaha C3 Epic Hall',  inst: 'yamaha',   bass: 80, rev: 38, hall: 'cathedral', oct: 0.25, sub: 0.45, width: 1.3 },
+  { group: 'Електропіано', id: 'wurli',     name: 'Wurlitzer Electric',   inst: 'wurli',    bass: 45, rev: 16, epiano: true, width: 1.2 },
+  { group: 'Електропіано', id: 'wurlidream',name: 'Dream Wurlitzer',      inst: 'wurli',    bass: 50, rev: 50, hall: 'cathedral', pad: 0.5, padTone: 1200, epiano: true, width: 1.4 },
+  { group: 'Електропіано', id: 'cp80',      name: 'Yamaha CP80 Electric', inst: 'cp80',     bass: 45, rev: 18, epiano: true },
+  { group: 'Гітари',      id: 'gacoustic', name: 'Acoustic Guitar (архтоп)', inst: 'gtr_acoustic', bass: 45, rev: 20, width: 1.1 },
+  { group: 'Гітари',      id: 'gjazz',     name: 'Jazz Guitar',            inst: 'gtr_jazz',     bass: 50, rev: 20, tone: 7000 },
+  { group: 'Гітари',      id: 'gclean',    name: 'Electric Guitar Clean',  inst: 'gtr_electric', bass: 45, rev: 24, width: 1.3 },
+  { group: 'Гітари',      id: 'gcrunch',   name: 'Electric Guitar Crunch', inst: 'gtr_electric', bass: 50, rev: 18, drive: 0.55, tone: 5200, hp: 90, body: 2 },
+  { group: 'Гітари',      id: 'glead',     name: 'Rock Lead (перегруз)',   inst: 'gtr_electric', bass: 40, rev: 30, drive: 1, tone: 4300, hp: 140, width: 1.2 },
+  { group: 'Гітари',      id: 'gdream',    name: 'Dream Guitar',           inst: 'gtr_jazz',     bass: 50, rev: 58, hall: 'cathedral', width: 1.45, pad: 0.35, padTone: 1100 },
+  { group: 'Гітари',      id: 'ubass',     name: 'Upright Bass (контрабас)', inst: 'bass',       bass: 55, rev: 16 },
+  { group: 'Оркестр',     id: 'strings',   name: 'String Orchestra',       inst: 'strings',      bass: 50, rev: 38, width: 1.2 },
+  { group: 'Оркестр',     id: 'epicstr',   name: 'Epic Strings',           inst: 'strings',      bass: 75, rev: 52, hall: 'cathedral', oct: 0.45, width: 1.4 },
+  { group: 'Оркестр',     id: 'pizz',      name: 'Pizzicato Strings',      inst: 'pizz',         bass: 45, rev: 30 },
+  { group: 'Оркестр',     id: 'harp',      name: 'Concert Harp',           inst: 'harp',         bass: 45, rev: 36, width: 1.2 },
+  { group: 'Оркестр',     id: 'horn',      name: 'French Horn',            inst: 'horn',         bass: 50, rev: 40, hall: 'cathedral' },
+  { group: 'Оркестр',     id: 'flute',     name: 'Flute',                  inst: 'flute',        bass: 40, rev: 32 },
+  { group: 'Духові й орган', id: 'sax',    name: 'Tenor Sax',              inst: 'sax',          bass: 45, rev: 22 },
+  { group: 'Духові й орган', id: 'organ',  name: 'Church Organ',           inst: 'organ',        bass: 55, rev: 60, hall: 'cathedral', width: 1.3 },
+  { group: 'Духові й орган', id: 'harpsi', name: 'Harpsichord (клавесин)', inst: 'harpsi',       bass: 40, rev: 20 },
+  { group: 'Перкусія',    id: 'marimba',   name: 'Marimba',                inst: 'marimba',      bass: 50, rev: 26 },
+  { group: 'Перкусія',    id: 'vibes',     name: 'Vibraphone',             inst: 'vibes',        bass: 45, rev: 30, width: 1.2 },
+  { group: 'Перкусія',    id: 'glock',     name: 'Glockenspiel (дзвіночки)', inst: 'glock',      bass: 40, rev: 34 },
+  { group: 'Перкусія',    id: 'kalimba',   name: 'Kalimba',                inst: 'kalimba',      bass: 50, rev: 30 },
+  { group: 'Перкусія',    id: 'kalidream', name: 'Kalimba Dream',          inst: 'kalimba',      bass: 50, rev: 60, hall: 'cathedral', width: 1.4 },
+  { group: 'Перкусія',    id: 'bells',     name: 'Tubular Bells',          inst: 'bells',        bass: 45, rev: 55, hall: 'cathedral' },
 ];
-const INST_NAMES = { classic: 'Salamander Grand · Yamaha C5', steinway: 'Splendid Grand · Steinway', yamaha: 'Headroom Piano · Yamaha C3', wurli: 'Wurlitzer EP200', cp80: 'Yamaha CP80' };
+const INST_NAMES = { classic: 'Salamander Grand · Yamaha C5', steinway: 'Splendid Grand · Steinway', yamaha: 'Headroom Piano · Yamaha C3', wurli: 'Wurlitzer EP200', cp80: 'Yamaha CP80',
+  gtr_acoustic: 'Shinyguitar · архтоп, мікрофон', gtr_jazz: 'Shinyguitar · архтоп, звукознімач', gtr_electric: 'Emilyguitar · Epiphone', bass: 'Meatbass · контрабас',
+  strings: 'VSCO 2 · струнний оркестр', pizz: 'VSCO 2 · піцикато', harp: 'VCSL · концертна арфа', horn: 'VSCO 2 · валторна', flute: 'VSCO 2 · флейта',
+  sax: 'VCSL · тенор-саксофон', organ: 'VCSL · церковний орган', harpsi: 'VCSL · фламандський клавесин',
+  marimba: 'VCSL · маримба', vibes: 'VCSL · вібрафон', glock: 'VCSL · глокеншпіль', kalimba: 'VCSL · калімба', bells: 'VCSL · трубчасті дзвони' };
 let instLoadId = 0;
 async function loadInstrument(id) {
   if (id === 'classic') { instLoadId++; INST = 'classic'; MAN = null; for (const k in altBuf) delete altBuf[k]; if (!classicLoaded) loadAll(); else updateLoad(true); return; }
@@ -662,6 +721,7 @@ async function loadInstrument(id) {
 function applyPreset(p, keepSliders) {
   const t = ctx.currentTime;
   FX = { oct: p.oct || 0, sub: p.sub || 0, detune: p.detune || 0, pad: p.pad || 0, padTone: p.padTone || 1800, epiano: !!p.epiano };
+  setDrive(p.drive || 0);
   bright.gain.setTargetAtTime(p.bright || 0, t, 0.05);
   hp.frequency.setTargetAtTime(p.hp || 20, t, 0.05);
   pTone.frequency.setTargetAtTime(p.tone || 20000, t, 0.05);
@@ -679,7 +739,13 @@ function applyPreset(p, keepSliders) {
   loadInstrument(p.inst);
 }
 
-PRESETS.forEach(p => { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name; presetSel.appendChild(o); });
+{
+  const groups = {};
+  PRESETS.forEach(p => {
+    if (!groups[p.group]) { groups[p.group] = document.createElement('optgroup'); groups[p.group].label = p.group; presetSel.appendChild(groups[p.group]); }
+    const o = document.createElement('option'); o.value = p.id; o.textContent = p.name; groups[p.group].appendChild(o);
+  });
+}
 presetSel.value = localStorage.getItem('piano.preset') || 'classic';
 if (!PRESETS.find(p => p.id === presetSel.value)) presetSel.value = 'classic';
 presetSel.addEventListener('change', () => { localStorage.setItem('piano.preset', presetSel.value); applyPreset(PRESETS.find(p => p.id === presetSel.value)); });

@@ -20,6 +20,13 @@
 - Wurlitzer EP200 і Yamaha CP80, Greg Sullivan, CC BY 3.0: https://github.com/sfzinstruments/GregSullivan.E-Pianos
 Зміни: FLAC → Opus, обрізана тиша на початку, вкорочені хвости.
 
+### Гітари, оркестр, перкусія (пресети в групах «Гітари», «Оркестр», «Духові й орган», «Перкусія»)
+- Shinyguitar (архтоп-гітара: мікрофон і звукознімач), Emilyguitar (Epiphone), Meatbass (контрабас піцикато): Karoryfer Lecolds, грав і розклав D. Smolken, CC0 1.0:
+  https://github.com/sfzinstruments/karoryfer.shinyguitar , https://github.com/sfzinstruments/karoryfer.emilyguitar , https://github.com/sfzinstruments/karoryfer.meatbass
+- VS Chamber Orchestra 2 Community Edition (струнні, піцикато, валторна, флейта): Sam Gossner, Simon Dalzell, Elan Hickler, CC0 1.0: https://github.com/sgossner/VSCO-2-CE
+- Versilian Community Sample Library (арфа, церковний орган, тенор-саксофон, клавесин, маримба, вібрафон, глокеншпіль, калімба, трубчасті дзвони): Versilian Studios, CC0 1.0: https://github.com/sgossner/VCSL . Орган записав Simon Dalzell (Ivy Audio).
+Зміни: WAV → Opus, обрізана тиша на початку, вкорочені хвости, вирівняна гучність між нотами, для довгих нот (струнні, духові, орган) зроблені петлі з плавним переходом. Скрипт підготовки: tools/build_inst.py.
+
 ### Мелодії для навчання
 Mutopia Project (https://www.mutopiaproject.org): ліцензія і хто набрав ноти вказані в songs/songs.json біля кожної. Файли CC BY-SA лишаються під тією ж ліцензією.
 
