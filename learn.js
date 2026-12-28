@@ -150,6 +150,7 @@ function fillSongs(selectValue) {
   sel.innerHTML = '';
   const og = (label) => { const g = document.createElement('optgroup'); g.label = label; sel.appendChild(g); return g; };
   const opt = (g, v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; g.appendChild(o); };
+  const fltNow = $('lnFilter').value;
   if (myList.length) {
     const g = og('Мої пісні');
     myList.forEach(x => {
@@ -162,7 +163,7 @@ function fillSongs(selectValue) {
   if (mine.length) { const g = og('Мої файли'); mine.forEach(s => opt(g, 'my:' + s.id, s.name)); }
   const sung = sungMelodies();
   if (sung.length) { const g = og('Наспівані мелодії'); sung.forEach(s => opt(g, 'sung:' + s.id, s.name)); }
-  if (builtin.length) {
+  if (builtin.length && fltNow !== 'mine') {
     const q = ($('lnSearch').value || '').trim().toLowerCase();
     const flt = $('lnFilter').value;
     let list = builtin.filter(x => !q || (x.name + ' ' + x.title + ' ' + x.composer + ' ' + x.opus).toLowerCase().includes(q));
@@ -187,16 +188,16 @@ function fillFilter() {
   const f = $('lnFilter'); const cur = f.value;
   const MOODS = { cheerful: 'Веселі', calm: 'Спокійні', sad: 'Сумні', romantic: 'Романтичні', epic: 'Епічні', mysterious: 'Загадкові', festive: 'Святкові', screen: 'З кіно і реклами' };
   const cnt = {}; builtin.forEach(x => cnt[x.composer] = (cnt[x.composer] || 0) + 1);
-  f.innerHTML = '<option value="all">Усі мелодії (' + builtin.length + ')</option><option value="pop">Найвідоміші</option>' +
+  f.innerHTML = (myList.length ? `<option value="mine">Мої пісні (${myList.length})</option>` : '') + '<option value="all">Усі мелодії (' + builtin.length + ')</option><option value="pop">Найвідоміші</option>' +
     '<optgroup label="Настрій">' + Object.entries(MOODS).map(([k, v]) => `<option value="mood:${k}">${v}</option>`).join('') + '</optgroup>' +
     '<optgroup label="Складність">' + [1,2,3,4,5].map(d => `<option value="d:${d}">${'●'.repeat(d)}${'○'.repeat(5 - d)}</option>`).join('') + '</optgroup>' +
     '<optgroup label="Композитор">' + Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]).map(c => `<option value="c:${c}">${c} (${cnt[c]})</option>`).join('') + '</optgroup>';
-  f.value = cur || localStorage.getItem('piano.learnFilter') || 'pop';
+  f.value = localStorage.getItem('piano.learnFilter') || cur || 'pop';
   if (!f.value) f.value = 'pop';
 }
 $('lnFilter').addEventListener('change', () => { localStorage.setItem('piano.learnFilter', $('lnFilter').value); fillSongs(); if (sel.value) openSong(); });
 $('lnSearch').addEventListener('input', () => { const keep = sel.value; fillSongs(keep); if (sel.value && (!song || song.key !== sel.value)) openSong(); });
-fetch('songs/my-songs.json').then(r => r.json()).then(l => { myList = l; const last = localStorage.getItem('piano.learnLast'); fillSongs(sel.value || last); if (last && last.startsWith('mine:') && sel.value === last && !wrap.hidden && (!song || song.key !== last)) openSong(); updateStatusBox(); }).catch(() => {});
+fetch('songs/my-songs.json').then(r => r.json()).then(l => { myList = l; fillFilter(); const last = localStorage.getItem('piano.learnLast'); fillSongs(sel.value || last); if (!sel.value && sel.options.length) sel.selectedIndex = 0; if (last && last.startsWith('mine:') && sel.value === last && !wrap.hidden && (!song || song.key !== last)) openSong(); updateStatusBox(); }).catch(() => {});
 fetch('songs/songs.json').then(r => r.json()).then(l => { builtin = l; fillFilter(); fillSongs(localStorage.getItem('piano.learnLast') || 'b:songs/mutopia-37.mid'); if (!sel.value && sel.options.length) sel.selectedIndex = 0; if (!wrap.hidden) openSong(); updateStatusBox(); }).catch(() => fillSongs());
 
 async function loadSelected() {
