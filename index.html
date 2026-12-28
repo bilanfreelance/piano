@@ -6,7 +6,7 @@
 <title>Рояль · Grand Piano</title>
 <meta name="description" content="Концертний рояль у браузері: підключи MIDI-клавіатуру і грай.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23111'/%3E%3Cpath d='M7 8h4v16H7zM14 8h4v16h-4zM21 8h4v16h-4z' fill='%23f3efe6'/%3E%3Cpath d='M10 8h2.5v9H10zM17 8h2.5v9H17z' fill='%23111'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <div class="grain"></div>
@@ -79,8 +79,39 @@
     </div>
   </section>
 
+  <section class="learn-bar-wrap">
+    <button class="btn" id="learnToggle">Режим навчання</button>
+    <div class="learn-bar" id="learnBar" hidden>
+      <select id="lnSong" aria-label="Мелодія"></select>
+      <button class="btn primary sm" id="lnPlay">Грати</button>
+      <button class="btn ghost sm" id="lnRestart">З початку</button>
+      <label>Темп
+        <select id="lnSpeed">
+          <option value="0.25">25%</option><option value="0.5">50%</option><option value="0.75">75%</option>
+          <option value="1">100%</option><option value="1.25">125%</option>
+        </select>
+      </label>
+      <label>Руки
+        <select id="lnHands">
+          <option value="both-listen">Тільки слухати</option>
+          <option value="right">Вчу праву</option>
+          <option value="left">Вчу ліву</option>
+          <option value="both">Вчу обидві</option>
+        </select>
+      </label>
+      <label class="tog"><input type="checkbox" id="lnWait"><span>Чекати, поки натисну</span></label>
+      <label class="tog"><input type="checkbox" id="lnNames"><span>Назви нот</span></label>
+      <label class="btn ghost sm">Додати MIDI або MP3<input type="file" id="lnFile" accept=".mid,.midi,audio/*" hidden></label>
+      <button class="btn ghost sm" id="lnExport">MIDI</button>
+      <button class="btn ghost sm danger" id="lnDelete" hidden>Видалити</button>
+      <div class="ln-seek"><input type="range" id="lnSeek" min="0" max="1000" value="0"><span id="lnTime"></span></div>
+      <div class="ln-info"><span id="lnInfo"></span> <span class="ln-credit" id="lnCredit"></span></div>
+    </div>
+  </section>
+
   <section class="piano-wrap">
     <div class="lid"></div>
+    <div class="fall-wrap" id="fallWrap" hidden><canvas id="fall"></canvas></div>
     <div class="keys" id="keys"></div>
   </section>
 
@@ -155,6 +186,7 @@
   Семпли: <a href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noopener">Salamander Grand Piano V3</a>, автор Alexander Holm,
   ліцензія <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>.
   Розкладка семплів <a href="https://github.com/sfzinstruments/SalamanderGrandPiano" target="_blank" rel="noopener">sfzinstruments</a>. Звук стиснуто в Opus.
+  Мелодії для навчання: <a href="https://www.mutopiaproject.org" target="_blank" rel="noopener">Mutopia Project</a>, автори набору й ліцензії вказані біля кожної. Аудіо в ноти: <a href="https://github.com/spotify/basic-pitch-ts" target="_blank" rel="noopener">Basic Pitch</a> від Spotify (Apache 2.0).
   · Зроблено <a href="https://bilandesign.site" target="_blank" rel="noopener">Bilan Design</a>
 </footer>
 
@@ -165,7 +197,8 @@
   </button>
 </div>
 
-<script src="piano.js?v=5"></script>
-<script src="melody.js?v=5"></script>
+<script src="piano.js?v=6"></script>
+<script src="melody.js?v=6"></script>
+<script src="learn.js?v=6"></script>
 </body>
 </html>

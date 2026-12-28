@@ -56,15 +56,16 @@ const sleep0 = () => new Promise(r => setTimeout(r, 0));
 async function analyze(samples, sr, onProgress) {
   const x = resample(samples, sr);
   const frames = Math.max(0, Math.floor((x.length - WIN) / HOP));
-  const f0 = new Float32Array(frames), rms = new Float32Array(frames), rmsS = new Float32Array(frames);
+  const f0 = new Float32Array(frames), rms = new Float32Array(frames), rmsS = new Float32Array(frames), rmsD = new Float32Array(frames);
   for (let i = 0; i < frames; i++) {
     const off = i * HOP;
     let s = 0;
     for (let j = 0; j < WIN; j++) s += x[off + j] * x[off + j];
     rms[i] = Math.sqrt(s / WIN);
-    let q = 0; const o2 = off + (WIN >> 1) - 128;
-    for (let j = 0; j < 256; j++) q += x[o2 + j] * x[o2 + j];
+    let q = 0, qd = 0; const o2 = off + (WIN >> 1) - 128;
+    for (let j = 0; j < 256; j++) { const y = x[o2 + j], dy = y - x[o2 + j - 1]; q += y * y; qd += dy * dy; }
     rmsS[i] = Math.sqrt(q / 256);
+    rmsD[i] = Math.sqrt(qd / 256);   // яскрава частина звуку: на приголосній «л» вона провалюється сильніше
   }
   const loud = [...rms].sort((a, b) => a - b)[Math.floor(frames * 0.95)] || 0;
   const gate = Math.max(0.004, loud * 0.12);
@@ -134,25 +135,36 @@ async function analyze(samples, sr, onProgress) {
     cur.frames.push(v); cur.end = i; cur.peak = Math.max(cur.peak, rms[i]);
   }
   close();
-  // новий склад на тій самій ноті («ла-ла»): гучність просідає і знову росте
+  // кожен склад «ла» окремо: шукаємо провали гучності між вершинами складів
+  const env = new Float32Array(frames);
+  for (let i = 0; i < frames; i++) {
+    let sum = 0, k = 0;
+    for (let j = i - 1; j <= i + 1; j++) if (j >= 0 && j < frames) { sum += rmsD[j] + 0.5 * rmsS[j]; k++; }
+    env[i] = sum / k;
+  }
   const split = [];
   for (const sg of segs) {
-    let pk = 0, lastCut = sg.start, minI = -1, minV = 1e9, dipping = false;
-    for (let i = sg.start; i <= sg.end; i++) {
-      const r = rmsS[i];
-      if (!dipping) {
-        pk = Math.max(pk, r);
-        if (r < pk * 0.62 && i - lastCut > 8) { dipping = true; minV = r; minI = i; }
-      } else {
-        if (r < minV) { minV = r; minI = i; }
-        if (r > minV * 1.45 && r > pk * 0.7) {
-          split.push({ start: lastCut, end: minI - 1, frames: sm.slice(lastCut, minI).filter(Boolean), peak: pk, cut: true });
-          lastCut = minI; pk = r; dipping = false;
-        } else if (i - minI > 25) { dipping = false; pk = Math.max(r, minV); }
-      }
+    const cuts = [];
+    // вершини складів
+    const peaks = [];
+    for (let i = sg.start + 1; i < sg.end; i++) if (env[i] >= env[i - 1] && env[i] > env[i + 1]) peaks.push(i);
+    // залишаємо вершини, між якими справжній провал, і не ближче 110 мс
+    let last = peaks.length ? peaks[0] : -1;
+    for (let p = 1; p < peaks.length; p++) {
+      const cand = peaks[p];
+      let vi = last, vv = 1e9;
+      for (let i = last; i <= cand; i++) if (env[i] < vv) { vv = env[i]; vi = i; }
+      const lo = Math.min(env[last], env[cand]);
+      if (cand - last >= 11 && vv < lo * 0.78) { cuts.push(vi); last = cand; }
+      else if (env[cand] > env[last]) last = cand;
     }
-    let pk2 = 0; for (let i = lastCut; i <= sg.end; i++) pk2 = Math.max(pk2, rmsS[i]);
-    split.push({ start: lastCut, end: sg.end, frames: sm.slice(lastCut, sg.end + 1).filter(Boolean), peak: pk2 || sg.peak });
+    let st = sg.start;
+    for (const c of [...cuts, sg.end + 1]) {
+      const fr = sm.slice(st, c).filter(Boolean);
+      let pk = 0; for (let i = st; i < c; i++) pk = Math.max(pk, rmsS[i]);
+      if (fr.length) split.push({ start: st, end: c - 1, frames: fr, peak: pk, cut: c <= sg.end });
+      st = c;
+    }
   }
   let notes = split.filter(sg => sg.frames.length).map(sg => ({
     n: Math.round(pitchOf(sg.frames)), t: sg.start * hopS, d: (sg.end - sg.start + 1) * hopS, e: sg.peak, cut: !!sg.cut
@@ -470,6 +482,7 @@ $('melSave').addEventListener('click', () => {
   $('melSave').textContent = 'Збережено ✓';
   setTimeout(() => $('melSave').textContent = 'Зберегти зміни', 1500);
   renderList();
+  window.PianoLearn && window.PianoLearn.refreshSongs();
 });
 $('melClose').addEventListener('click', () => { stop(); result.hidden = true; current = null; });
 

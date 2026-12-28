@@ -323,11 +323,15 @@ const midiPill = document.getElementById('midiPill');
 const midiText = document.getElementById('midiText');
 function setPill(el, cls, text, textEl) { el.className = 'pill ' + cls; textEl.textContent = text; }
 
+// ноти, які грає сама людина (клавіатура, мишка), повідомляємо режиму навчання
+function userOn(n, v) { noteOn(n, v); window.dispatchEvent(new CustomEvent('piano:user', { detail: { on: true, n, v } })); }
+function userOff(n) { noteOff(n); window.dispatchEvent(new CustomEvent('piano:user', { detail: { on: false, n } })); }
+
 function onMidi(e) {
   const [st, d1, d2] = e.data;
   const cmd = st & 0xf0;
-  if (cmd === 0x90 && d2 > 0) noteOn(d1, d2);
-  else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) noteOff(d1);
+  if (cmd === 0x90 && d2 > 0) userOn(d1, d2);
+  else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) userOff(d1);
   else if (cmd === 0xb0) {
     if (d1 === 64) setSustain(d2 >= 64);
     else if (d1 === 67) soft = d2 >= 64;
@@ -381,6 +385,8 @@ const isBlack = n => [1,3,6,8,10].includes(n % 12);
   }
 })();
 function keyVisual(n, on) { const el = keyEls[n]; if (el) el.classList.toggle('on', on); }
+// підказка руки на клавіші: 'r', 'l' або null
+function keyHint(n, hand) { const el = keyEls[n]; if (!el) return; el.classList.toggle('hint-r', hand === 'r'); el.classList.toggle('hint-l', hand === 'l'); }
 
 // мишка і дотик: сила удару залежить від того, наскільки низько натиснути клавішу
 const pointerNote = new Map();
@@ -394,19 +400,19 @@ keysEl.addEventListener('pointerdown', e => {
   keysEl.setPointerCapture(e.pointerId);
   const n = +el.dataset.note;
   pointerNote.set(e.pointerId, n);
-  noteOn(n, velFromPointer(el, e));
+  userOn(n, velFromPointer(el, e));
 });
 keysEl.addEventListener('pointermove', e => {
   if (!pointerNote.has(e.pointerId)) return;
   const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('.key');
   const prev = pointerNote.get(e.pointerId);
   if (!el || +el.dataset.note === prev) return;
-  noteOff(prev);
+  userOff(prev);
   const n = +el.dataset.note;
   pointerNote.set(e.pointerId, n);
-  noteOn(n, velFromPointer(el, e));
+  userOn(n, velFromPointer(el, e));
 });
-const endPointer = e => { if (pointerNote.has(e.pointerId)) { noteOff(pointerNote.get(e.pointerId)); pointerNote.delete(e.pointerId); } };
+const endPointer = e => { if (pointerNote.has(e.pointerId)) { userOff(pointerNote.get(e.pointerId)); pointerNote.delete(e.pointerId); } };
 keysEl.addEventListener('pointerup', endPointer);
 keysEl.addEventListener('pointercancel', endPointer);
 
@@ -427,12 +433,12 @@ window.addEventListener('keydown', e => {
     e.preventDefault(); unlock();
     const n = octave + KMAP[e.code];
     kbHeld[e.code] = n;
-    noteOn(n, e.shiftKey ? 115 : 88);
+    userOn(n, e.shiftKey ? 115 : 88);
   }
 });
 window.addEventListener('keyup', e => {
   if (e.code === 'Space') { setSustain(false); return; }
-  if (kbHeld[e.code] !== undefined) { noteOff(kbHeld[e.code]); delete kbHeld[e.code]; }
+  if (kbHeld[e.code] !== undefined) { userOff(kbHeld[e.code]); delete kbHeld[e.code]; }
 });
 window.addEventListener('blur', () => { Object.keys(kbHeld).forEach(c => { noteOff(kbHeld[c]); delete kbHeld[c]; }); });
 
@@ -506,7 +512,7 @@ document.getElementById('startBtn').addEventListener('click', unlock);
 ctx.onstatechange = () => { if (ctx.state === 'running') showStart(false); };
 
 document.getElementById('pedalState').textContent = 'Відпущена';
-window.Piano = { ctx, noteOn, noteOff, allOff, setSustain, keyVisual, noteLabel, isReady: () => readyForPlay, unlock };
+window.Piano = { ctx, noteOn, noteOff, allOff, setSustain, keyVisual, keyHint, keyEls, noteLabel, isReady: () => readyForPlay, unlock };
 initMidi();
 loadAll();
 setTimeout(() => { resConv.buffer = makeResonance(3.5); }, 400);
