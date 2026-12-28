@@ -178,7 +178,7 @@ function fillFilter() {
   if (!f.value) f.value = 'pop';
 }
 $('lnFilter').addEventListener('change', () => { localStorage.setItem('piano.learnFilter', $('lnFilter').value); fillSongs(); if (sel.value) openSong(); });
-$('lnSearch').addEventListener('input', () => { const keep = sel.value; fillSongs(keep); });
+$('lnSearch').addEventListener('input', () => { const keep = sel.value; fillSongs(keep); if (sel.value && (!song || song.key !== sel.value)) openSong(); });
 fetch('songs/songs.json').then(r => r.json()).then(l => { builtin = l; fillFilter(); fillSongs(localStorage.getItem('piano.learnLast') || 'b:songs/mutopia-37.mid'); if (!sel.value && sel.options.length) sel.selectedIndex = 0; if (!wrap.hidden) openSong(); }).catch(() => fillSongs());
 
 async function loadSelected() {
@@ -291,7 +291,7 @@ function advance(nt) {
   // нові ноти
   while (idx < song.notes.length && song.notes[idx].t <= nt) {
     const n = song.notes[idx++];
-    if (autoPlays(n.h)) { P.noteOn(n.n, n.v, 'song'); soundingAuto.add(n.n); n._auto = true; }
+    if (autoPlays(n.h)) { P.noteOn(n.n, n.pv || n.v, 'song'); soundingAuto.add(n.n); n._auto = true; }
     P.keyHint(n.n, n.h); hinted.add(n.n);
     n._on = true;
   }
@@ -403,7 +403,24 @@ async function openSong() {
       if (on.length) s.pedal.push({ t: s.end, on: false });
       s.pedal.sort((a, b) => a.t - b.t);
     }
-    song = s;
+    // баланс для відтворення: мелодія зверху виразніша, бас і супровід тихші
+    const vs = s.notes.map(n => n.v), mean = vs.reduce((a, b) => a + b, 0) / vs.length;
+    const flat = Math.sqrt(vs.reduce((a, b) => a + (b - mean) ** 2, 0) / vs.length) < 6;
+    const groups = [];
+    s.notes.slice().sort((a, b) => a.t - b.t).forEach(n => {
+      const g = groups[groups.length - 1];
+      if (g && n.t - g.t < 0.035) g.list.push(n); else groups.push({ t: n.t, list: [n] });
+    });
+    groups.forEach(g => {
+      const right = g.list.filter(n => n.h === 'r'), top = right.length ? Math.max(...right.map(n => n.n)) : -1;
+      g.list.forEach(n => {
+        let k = n.h === 'l' ? 0.72 : (n.n === top ? 1.08 : 0.82);
+        if (n.h === 'l' && n.n < 48) k *= 0.88;
+        const base = flat ? 84 : n.v;
+        n.pv = Math.max(12, Math.min(122, Math.round(base * k)));
+      });
+    });
+    song = s; song.key = sel.value;
     chords = chordsList();
     resetPosition(-1.5);
     $('lnInfo').textContent = `${s.notes.length} нот · ${fmt(s.end)}`;
@@ -412,7 +429,8 @@ async function openSong() {
   } catch (e) { console.error(e); $('lnInfo').textContent = 'Не вдалося відкрити: ' + e.message; }
 }
 sel.addEventListener('change', openSong);
-btn.addEventListener('click', () => {
+btn.addEventListener('click', async () => {
+  if (sel.value && (!song || song.key !== sel.value)) { await openSong(); if (!song) return; P.unlock(); playing = true; updateBtn(); return; }
   if (!song) return;
   P.unlock();
   playing = !playing;

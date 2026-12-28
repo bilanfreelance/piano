@@ -56,8 +56,13 @@ const pTone = ctx.createBiquadFilter(); pTone.type = 'lowpass'; pTone.frequency.
 dry.connect(bass).connect(body).connect(warmth).connect(bright).connect(hp).connect(pTone).connect(tone).connect(trem);
 
 // окрема гучність для мелодії в режимі навчання
+// мелодія з файлу йде через свій фільтр і компресор: бас не глушить верх і нічого не перевантажується
 const songBus = ctx.createGain();
-songBus.connect(dry);
+const songShelf = ctx.createBiquadFilter(); songShelf.type = 'lowshelf'; songShelf.frequency.value = 180; songShelf.gain.value = -5;
+const songComp = ctx.createDynamicsCompressor();
+songComp.threshold.value = -20; songComp.knee.value = 12; songComp.ratio.value = 3; songComp.attack.value = 0.01; songComp.release.value = 0.25;
+const songMake = ctx.createGain(); songMake.gain.value = 1.25;
+songBus.connect(songShelf).connect(songComp).connect(songMake).connect(dry);
 // ширина стерео
 const spl = ctx.createChannelSplitter(2), mrg = ctx.createChannelMerger(2);
 const wLL = ctx.createGain(), wLR = ctx.createGain(), wRL = ctx.createGain(), wRR = ctx.createGain();
@@ -304,14 +309,15 @@ function noteOn(n, vel, bus) {
   };
   addSrc(main, 1, 0);
   // подвоєння октавою нижче: глибший, «епічніший» бас
-  if (FX.oct > 0 && n - 12 >= 21 && n < 84) { const o = sampleFor(n - 12, v * 0.9); if (o) addSrc(o, FX.oct * (n < 60 ? 1 : 0.6), 0); }
+  const fxk = bus === 'song' ? 0.45 : 1;
+  if (FX.oct > 0 && n - 12 >= 21 && n < 84) { const o = sampleFor(n - 12, v * 0.9); if (o) addSrc(o, FX.oct * fxk * (n < 60 ? 1 : 0.6), 0); }
   // друга струна трохи розлаштована: звук старого барного піаніно
   if (FX.detune) addSrc(main, 0.75, FX.detune);
   // саб: чистий низький тон під басовими нотами
   if (FX.sub > 0 && n < 60) {
     const o = ctx.createOscillator(); o.type = 'sine';
     o.frequency.value = 440 * Math.pow(2, (n - 12 - 69) / 12) * (n < 36 ? 2 : 1);
-    const og = ctx.createGain(); const a = FX.sub * 0.5 * (v / 127) * (1 - (n - 21) / 50);
+    const og = ctx.createGain(); const a = FX.sub * 0.5 * (bus === 'song' ? 0.4 : 1) * (v / 127) * (1 - (n - 21) / 50);
     og.gain.setValueAtTime(0, now); og.gain.linearRampToValueAtTime(a, now + 0.012); og.gain.setTargetAtTime(0, now + 0.05, 1.8);
     o.connect(og).connect(g); o.start(now); o.stop(now + 9); srcs.push(o);
   }
