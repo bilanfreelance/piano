@@ -6,7 +6,7 @@
 <title>Рояль · Grand Piano</title>
 <meta name="description" content="Концертний рояль у браузері: підключи MIDI-клавіатуру і грай.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23111'/%3E%3Cpath d='M7 8h4v16H7zM14 8h4v16h-4zM21 8h4v16h-4z' fill='%23f3efe6'/%3E%3Cpath d='M10 8h2.5v9H10zM17 8h2.5v9H17z' fill='%23111'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <div class="grain"></div>
@@ -99,6 +99,7 @@
           <option value="both">Вчу обидві</option>
         </select>
       </label>
+      <label>Гучність мелодії <input type="range" id="lnVol" min="0" max="100" value="70" style="width:110px"></label>
       <label class="tog"><input type="checkbox" id="lnWait"><span>Чекати, поки натисну</span></label>
       <label class="tog"><input type="checkbox" id="lnNames"><span>Назви нот</span></label>
       <label class="btn ghost sm">Додати MIDI або MP3<input type="file" id="lnFile" accept=".mid,.midi,audio/*" hidden></label>
@@ -197,8 +198,8 @@
   </button>
 </div>
 
-<script src="piano.js?v=6"></script>
-<script src="melody.js?v=6"></script>
+<script src="piano.js?v=7"></script>
+<script src="melody.js?v=7"></script>
 <script src="learn.js?v=7"></script>
 </body>
 </html>

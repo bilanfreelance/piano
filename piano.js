@@ -52,6 +52,9 @@ const lfoDepth = ctx.createGain(); lfoDepth.gain.value = 0;
 lfo.connect(lfoDepth).connect(trem.gain); lfo.start();
 dry.connect(bass).connect(body).connect(warmth).connect(tone).connect(trem);
 
+// окрема гучність для мелодії в режимі навчання
+const songBus = ctx.createGain();
+songBus.connect(dry);
 const dryOut = ctx.createGain();
 trem.connect(dryOut).connect(master);
 
@@ -213,7 +216,7 @@ function fadeVoice(vc, tau) {
   vc.srcs.forEach(s => { try { s.stop(t + tau * 8); } catch (e) {} });
 }
 
-function noteOn(n, vel) {
+function noteOn(n, vel, bus) {
   if (n < 21 || n > 108) return;
   if (ctx.state !== 'running') { showStart(true); return; }
   let v = 127 * Math.pow(Math.max(1, vel) / 127, curve);
@@ -234,7 +237,7 @@ function noteOn(n, vel) {
   const tl = targetLoud(root, v);
   let amp = (tl && lv[used]) ? tl / lv[used] : Math.pow(v / CENTER[used], 1.1);
   g.gain.value = Math.min(1.6, Math.max(0.02, amp));
-  src.connect(g).connect(dry);
+  src.connect(g).connect(bus === 'song' ? songBus : dry);
   const srcs = [src];
   const now = ctx.currentTime;
   src.start(now);
@@ -512,7 +515,7 @@ document.getElementById('startBtn').addEventListener('click', unlock);
 ctx.onstatechange = () => { if (ctx.state === 'running') showStart(false); };
 
 document.getElementById('pedalState').textContent = 'Відпущена';
-window.Piano = { ctx, noteOn, noteOff, allOff, setSustain, keyVisual, keyHint, keyEls, noteLabel, isReady: () => readyForPlay, unlock };
+window.Piano = { ctx, setSongVolume: v => songBus.gain.setTargetAtTime(v, ctx.currentTime, 0.03), noteOn, noteOff, allOff, setSustain, keyVisual, keyHint, keyEls, noteLabel, isReady: () => readyForPlay, unlock };
 initMidi();
 loadAll();
 setTimeout(() => { resConv.buffer = makeResonance(3.5); }, 400);

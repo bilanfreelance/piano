@@ -254,7 +254,7 @@ function advance(nt) {
   // нові ноти
   while (idx < song.notes.length && song.notes[idx].t <= nt) {
     const n = song.notes[idx++];
-    if (autoPlays(n.h)) { P.noteOn(n.n, n.v); soundingAuto.add(n.n); n._auto = true; }
+    if (autoPlays(n.h)) { P.noteOn(n.n, n.v, 'song'); soundingAuto.add(n.n); n._auto = true; }
     P.keyHint(n.n, n.h); hinted.add(n.n);
     n._on = true;
   }
@@ -388,6 +388,10 @@ const hs = $('lnHands'); hs.value = hands;
 hs.addEventListener('change', () => { hands = hs.value; localStorage.setItem('piano.learnHands', hands); if (song) { chords = chordsList(); resetPosition(t); } });
 const wm = $('lnWait'); wm.checked = waitMode;
 wm.addEventListener('change', () => { waitMode = wm.checked; localStorage.setItem('piano.learnWait', waitMode ? '1' : '0'); pending = null; });
+const sv = $('lnVol');
+sv.value = localStorage.getItem('piano.learnVol') || 70;
+const applySV = () => { P.setSongVolume(Math.pow(sv.value / 100, 1.6)); localStorage.setItem('piano.learnVol', sv.value); };
+sv.addEventListener('input', applySV); applySV();
 const nm = $('lnNames'); nm.checked = showNames;
 nm.addEventListener('change', () => { showNames = nm.checked; localStorage.setItem('piano.learnNames', showNames ? '1' : '0'); });
 
