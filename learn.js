@@ -251,26 +251,35 @@ function releaseAuto() {
   hinted.forEach(n => { P.keyHint(n, null); P.keyVisual(n, false); }); hinted.clear();
 }
 
-function step(now) {
-  raf = requestAnimationFrame(step);
-  const dt = Math.min(0.1, (now - last) / 1000); last = now;
-  if (playing && song) {
-    let nt = t + dt * speed;
-    // режим очікування: зупиняємось на кожному акорді, поки його не зіграють
-    if (waitMode && hands !== 'both-listen') {
-      const c = chords[chordIdx];
-      if (c && !c.done && nt >= c.t) {
-        nt = c.t;
-        if (!pending) { pending = { c, need: new Set(c.notes.map(n => n.n)), got: new Set() }; c.notes.forEach(n => { if (pressed.has(n.n)) pending.got.add(n.n); }); }
-        if ([...pending.need].every(n => pending.got.has(n))) { c.done = true; chordIdx++; pending = null; stats.ok++; }
-      }
-    } else {
-      while (chordIdx < chords.length && chords[chordIdx].t <= nt) { chords[chordIdx].done = true; chordIdx++; }
+// хід мелодії рахує окремий таймер у фоновому потоці: грає далі, навіть коли вкладка не на екрані
+let lastTick = performance.now();
+function tick() {
+  const now = performance.now();
+  const dt = Math.min(0.25, (now - lastTick) / 1000); lastTick = now;
+  if (!playing || !song) return;
+  let nt = t + dt * speed;
+  // режим очікування: зупиняємось на кожному акорді, поки його не зіграють
+  if (waitMode && hands !== 'both-listen') {
+    const c = chords[chordIdx];
+    if (c && !c.done && nt >= c.t) {
+      nt = c.t;
+      if (!pending) { pending = { c, need: new Set(c.notes.map(n => n.n)), got: new Set() }; c.notes.forEach(n => { if (pressed.has(n.n)) pending.got.add(n.n); }); }
+      if ([...pending.need].every(n => pending.got.has(n))) { c.done = true; chordIdx++; pending = null; stats.ok++; }
     }
-    advance(nt);
-    t = nt;
-    if (t > song.end + 1) { playing = false; releaseAuto(); P.setSustain(false); updateBtn(); }
+  } else {
+    while (chordIdx < chords.length && chords[chordIdx].t <= nt) { chords[chordIdx].done = true; chordIdx++; }
   }
+  advance(nt);
+  t = nt;
+  if (t > song.end + 1) { playing = false; releaseAuto(); P.setSustain(false); updateBtn(); }
+}
+try {
+  const wk = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 8);'], { type: 'text/javascript' })));
+  wk.onmessage = tick;
+} catch (e) { setInterval(tick, 8); }
+
+function step() {
+  raf = requestAnimationFrame(step);
   draw();
   $('lnTime').textContent = song ? `${fmt(t)} / ${fmt(song.end)}` : '';
   if (song && !seeking) $('lnSeek').value = Math.round(t / song.end * 1000);
@@ -494,6 +503,5 @@ $('lnExport').addEventListener('click', () => {
 
 window.addEventListener('storage', () => fillSongs(sel.value));
 window.PianoLearn = { refreshSongs: () => fillSongs(sel.value), parseMidi, assignHands };
-last = performance.now();
 raf = requestAnimationFrame(step);
 })();
