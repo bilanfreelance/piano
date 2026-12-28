@@ -422,11 +422,13 @@ function drawRoll(now) {
   const lo = Math.min(...all.map(e => e.n)) - 2, hi = Math.max(...all.map(e => e.n)) + 2;
   const X = t => 8 + (t / s.len) * (w - 16), Y = n => h - 8 - ((n - lo) / (hi - lo)) * (h - 16);
   const rowH = Math.max(3, (h - 16) / (hi - lo) - 1);
-  rctx.fillStyle = '#ffffff08';
+  const light = document.documentElement.dataset.theme === 'light';
+  const acc = light ? '#a5802f' : '#c9a86a';
+  rctx.fillStyle = light ? '#3a2a140c' : '#ffffff08';
   for (let n = lo; n <= hi; n++) if ([1,3,6,8,10].includes(n % 12)) rctx.fillRect(0, Y(n) - rowH / 2, w, rowH);
   s.chords.forEach(c => {
-    rctx.fillStyle = '#c9a86a22'; rctx.fillRect(X(c.t * sp), 0, X((c.t + c.d) * sp) - X(c.t * sp) - 2, 16);
-    rctx.fillStyle = '#c9a86a'; rctx.font = '11px system-ui'; rctx.fillText(chordName(c), X(c.t * sp) + 4, 12);
+    rctx.fillStyle = acc + '22'; rctx.fillRect(X(c.t * sp), 0, X((c.t + c.d) * sp) - X(c.t * sp) - 2, 16);
+    rctx.fillStyle = acc; rctx.font = '11px system-ui'; rctx.fillText(chordName(c), X(c.t * sp) + 4, 12);
   });
   const pairs = {};
   s.events.forEach(e => {
@@ -434,12 +436,12 @@ function drawRoll(now) {
     if (e.on) pairs[e.n] = e;
     else if (pairs[e.n]) {
       const o = pairs[e.n]; delete pairs[e.n];
-      rctx.fillStyle = o.mel ? '#efe2c4' : '#6d5d45';
+      rctx.fillStyle = light ? (o.mel ? '#8a6a2c' : '#cdbb98') : (o.mel ? '#efe2c4' : '#6d5d45');
       const x = X(o.t), x2 = X(e.t);
       rctx.beginPath(); rctx.roundRect ? rctx.roundRect(x, Y(o.n) - rowH / 2, Math.max(3, x2 - x - 1), rowH, 2) : rctx.rect(x, Y(o.n) - rowH / 2, Math.max(3, x2 - x - 1), rowH); rctx.fill();
     }
   });
-  if (now !== undefined) { rctx.fillStyle = '#c9a86a'; rctx.fillRect(X(now), 0, 2, h); }
+  if (now !== undefined) { rctx.fillStyle = acc; rctx.fillRect(X(now), 0, 2, h); }
 }
 
 function openEditor(m, isNew) {
@@ -602,6 +604,7 @@ async function handleAudio(blob, isNew) {
 function alertMsg(t) { const el = $('melMsg'); el.textContent = t; el.hidden = false; setTimeout(() => el.hidden = true, 6000); }
 
 window.addEventListener('resize', () => drawRoll());
+window.addEventListener('themechange', () => drawRoll());
 renderList();
 
 // для перевірки без мікрофона

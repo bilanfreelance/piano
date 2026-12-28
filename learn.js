@@ -327,8 +327,9 @@ function draw() {
   if (!XS) XS = keyX();
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, w, h);
+  const light = document.documentElement.dataset.theme === 'light';
   // тонкі лінії октав
-  g.strokeStyle = '#ffffff0d'; g.lineWidth = 1;
+  g.strokeStyle = light ? '#3a2a1416' : '#ffffff0d'; g.lineWidth = 1;
   for (let n = 24; n <= 108; n += 12) { const x = XS[n][0] + 0.5; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
   if (!song) return;
   const span = 4.5;                       // скільки секунд мелодії видно зверху: ноти падають повільно
@@ -343,11 +344,11 @@ function draw() {
     if (n._next !== null && n._next !== undefined) y1 = Math.max(y1, h - (n._next - t) * pps + 7);
     if (y2 - y1 < 4) y1 = y2 - 4;
     const pad = black ? 1 : 2;
-    const col = n.h === 'r' ? [232, 201, 122] : [122, 176, 216];
+    const col = light ? (n.h === 'r' ? [196, 146, 46] : [58, 128, 190]) : (n.h === 'r' ? [232, 201, 122] : [122, 176, 216]);
     const active = n.t <= t && n.t + n.d > t;
     const dim = !practiced(n.h) && hands !== 'both-listen' ? 0.35 : 1;
-    g.shadowColor = `rgba(${col},0.9)`; g.shadowBlur = active ? 12 : 0;
-    g.fillStyle = `rgba(${col},${(active ? 0.55 : 0.16) * dim})`;
+    g.shadowColor = `rgba(${col},${light ? 0.6 : 0.9})`; g.shadowBlur = active ? (light ? 8 : 12) : 0;
+    g.fillStyle = `rgba(${col},${(active ? (light ? 0.7 : 0.55) : (light ? 0.24 : 0.16)) * dim})`;
     g.strokeStyle = `rgba(${col},${0.95 * dim})`; g.lineWidth = 1.5;
     const rx = x + pad, rw = Math.max(3, kw - pad * 2), ry = y1, rh = y2 - y1;
     if (ry > h) continue;
@@ -360,10 +361,11 @@ function draw() {
   }
   // лінія удару
   const grd = g.createLinearGradient(0, h - 3, 0, h);
-  grd.addColorStop(0, 'rgba(232,201,122,0)'); grd.addColorStop(1, 'rgba(232,201,122,0.8)');
+  const hc = light ? '176,132,44' : '232,201,122';
+  grd.addColorStop(0, `rgba(${hc},0)`); grd.addColorStop(1, `rgba(${hc},0.8)`);
   g.fillStyle = grd; g.fillRect(0, h - 3, w, 3);
   if (pending) {
-    g.fillStyle = 'rgba(239,233,223,0.85)'; g.font = '500 14px Georgia, serif'; g.textAlign = 'center';
+    g.fillStyle = light ? 'rgba(29,26,22,0.8)' : 'rgba(239,233,223,0.85)'; g.font = '500 14px Georgia, serif'; g.textAlign = 'center';
     g.fillText('Зіграй підсвічені клавіші', w / 2, 24);
   }
 }

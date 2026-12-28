@@ -152,3 +152,79 @@ body.fs-on{overflow:hidden}
 .piano-wrap.fs .fs-bar #fsTitle{flex:1;color:var(--ivory);font:500 16px Georgia,serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .piano-wrap.fs .fall-wrap{flex:1;height:auto;border-radius:0}
 .piano-wrap.fs .keys{height:22vh;flex:none}
+
+/* ---------- Перемикач теми ---------- */
+.theme-btn{cursor:pointer;font:inherit;font-size:13px;color:var(--text);transition:border-color .15s}
+.theme-btn:hover{border-color:var(--gold)}
+.theme-btn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.theme-btn svg{color:var(--gold);flex:none}
+.theme-btn .ic-moon{display:none}
+html[data-theme=light] .theme-btn .ic-sun{display:none}
+html[data-theme=light] .theme-btn .ic-moon{display:block}
+
+/* ---------- Світла тема ---------- */
+html[data-theme=light]{
+  --bg:#f5f1ea; --panel:#fffdf9; --line:#e3dacb; --text:#1d1a16; --muted:#766c5f; --gold:#a07a2c;
+  color-scheme:light;
+}
+html[data-theme=light] body{background:radial-gradient(1200px 600px at 50% -10%,#efe2cb 0%,transparent 60%),var(--bg)}
+html[data-theme=light] .grain{opacity:.025}
+html[data-theme=light] .mark{background:linear-gradient(135deg,#fffaf0,#eadcc4);border-color:#d6c4a2}
+html[data-theme=light] .pill{background:#fffdf9cc;border-color:var(--line)}
+html[data-theme=light] .panel,
+html[data-theme=light] .melody{background:linear-gradient(180deg,#fffdf9,#faf6ee);box-shadow:0 10px 30px #6b55300d}
+html[data-theme=light] input[type=range]{background:#e3dacb}
+html[data-theme=light] input[type=range]::-webkit-slider-thumb{border-color:#fffdf9;box-shadow:0 1px 3px #6b553040}
+html[data-theme=light] input[type=range]::-moz-range-thumb{border-color:#fffdf9}
+html[data-theme=light] select,
+html[data-theme=light] #melName,
+html[data-theme=light] .ln-search{background:#fff;color:var(--text);border-color:#ddd2c1}
+html[data-theme=light] .preset-ctrl select{border-color:#cdb68a}
+html[data-theme=light] .meter{background:#faf6ee}
+html[data-theme=light] .meter b,
+html[data-theme=light] .rec-time,
+html[data-theme=light] .rec-note b,
+html[data-theme=light] .mi b,
+html[data-theme=light] #lnTime{color:var(--text)}
+
+/* рояль: світлий корпус, клавіші ті самі */
+html[data-theme=light] .piano-wrap{background:linear-gradient(180deg,#f4eee4 0%,#ddd2c0 100%);border-color:#d6c9b4;
+  box-shadow:0 26px 60px #6b553026,inset 0 1px 0 #ffffffcc}
+html[data-theme=light] .lid{background:linear-gradient(90deg,#d8c8ac,#b4925c,#d8c8ac)}
+html[data-theme=light] .white{border-left-color:#c4bba9;border-bottom-color:#b2a894}
+html[data-theme=light] .key .lbl{color:#9a9080}
+
+html[data-theme=light] kbd{background:#fff;border-color:#d6ccbc;color:var(--text)}
+html[data-theme=light] footer{color:#8a8174;border-top-color:#e6ddd0}
+
+html[data-theme=light] .start{background:#f5f1eae6}
+html[data-theme=light] .start button{background:linear-gradient(180deg,#fffdf9,#f1e8d9);border-color:#d6c4a2;color:var(--text);box-shadow:0 20px 60px #6b553026}
+
+/* кнопки */
+html[data-theme=light] .btn{background:#fff;border-color:#ddd2c1;color:var(--text)}
+html[data-theme=light] .btn:hover{border-color:var(--gold)}
+html[data-theme=light] .btn.primary{background:linear-gradient(180deg,#d2b06c,#b8934a);border-color:#b8934a;color:#1b140a}
+html[data-theme=light] .btn.primary:hover{background:linear-gradient(180deg,#dcbb79,#c29d53)}
+html[data-theme=light] .btn.ghost{background:transparent}
+html[data-theme=light] .btn.danger:hover{border-color:#d9695f;color:#b23a30}
+html[data-theme=light] #recBtn.rec{background:linear-gradient(180deg,#d4635a,#b0443b);border-color:#c9554b;color:#fff}
+
+/* мелодії */
+html[data-theme=light] .msg{background:#fbebe8;border-color:#efc5be;color:#8e2f26}
+html[data-theme=light] .rec-panel{background:#faf6ee;border-color:#e2d3b8}
+html[data-theme=light] .rec-bar{background:#e8e0d3}
+html[data-theme=light] .result{background:#faf6ee;border-color:var(--line)}
+html[data-theme=light] #roll{background:#fffdf9;border-color:#e6ddd0}
+html[data-theme=light] .mel-list li{background:#faf6ee}
+
+/* навчання */
+html[data-theme=light] .learn-bar{background:#fffdf9}
+html[data-theme=light] .ln-credit{color:#998f81}
+html[data-theme=light] .fall-wrap{background:linear-gradient(180deg,#fdfbf7,#efe7d9)}
+html[data-theme=light] .white.hint-r{background:linear-gradient(180deg,#e9c97c,#f1d899 70%,#d8b665)!important}
+html[data-theme=light] .white.hint-l{background:linear-gradient(180deg,#9fc4e4,#bad6ee 70%,#86afd3)!important}
+
+/* на весь екран */
+html[data-theme=light] .piano-wrap.fs{background:#f4eee4}
+html[data-theme=light] .piano-wrap.fs .fs-bar{background:#fffdf9;border-bottom-color:#e6ddd0}
+html[data-theme=light] .piano-wrap.fs .fs-bar #fsTitle{color:var(--text)}
