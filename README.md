@@ -13,3 +13,15 @@
 Джерело: https://archive.org/details/SalamanderGrandPianoV3 ,
 розкладка від https://github.com/sfzinstruments/SalamanderGrandPiano .
 Зміни: файли перетворено з FLAC в Opus, обрізано тишу на початку, хвости вкорочено до 7–12 секунд із плавним згасанням.
+
+### Інші пресети
+- Splendid Grand Piano (Steinway), семпли Akai, суспільне надбання: https://github.com/sfzinstruments/SplendidGrandPiano
+- Headroom Piano (Yamaha C3), Bengt Nilsson, CC BY 4.0: https://github.com/sfzinstruments/BengtNilsson.HeadroomPiano (мікрофон Decca)
+- Wurlitzer EP200 і Yamaha CP80, Greg Sullivan, CC BY 3.0: https://github.com/sfzinstruments/GregSullivan.E-Pianos
+Зміни: FLAC → Opus, обрізана тиша на початку, вкорочені хвости.
+
+### Мелодії для навчання
+Mutopia Project (https://www.mutopiaproject.org): ліцензія і хто набрав ноти вказані в songs/songs.json біля кожної. Файли CC BY-SA лишаються під тією ж ліцензією.
+
+### Аудіо в ноти
+Basic Pitch від Spotify, Apache 2.0 (vendor/BASIC-PITCH-LICENSE).

@@ -139,3 +139,5 @@ footer{padding:26px clamp(16px,4vw,48px);color:#6f685e;font-size:12px;border-top
 .black.hint-r{background:linear-gradient(180deg,#9b7d3c,#6e5627)!important}
 .white.hint-l{background:linear-gradient(180deg,#a9cbe6,#c3dbee 70%,#93b8d6)!important}
 .black.hint-l{background:linear-gradient(180deg,#46708f,#2c4c66)!important}
+
+.preset-ctrl select{font-weight:600;border-color:#5a4630}

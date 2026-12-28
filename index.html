@@ -6,7 +6,7 @@
 <title>Рояль · Grand Piano</title>
 <meta name="description" content="Концертний рояль у браузері: підключи MIDI-клавіатуру і грай.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23111'/%3E%3Cpath d='M7 8h4v16H7zM14 8h4v16h-4zM21 8h4v16h-4z' fill='%23f3efe6'/%3E%3Cpath d='M10 8h2.5v9H10zM17 8h2.5v9H17z' fill='%23111'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <div class="grain"></div>
@@ -27,6 +27,10 @@
 
 <main>
   <section class="panel">
+    <div class="ctrl preset-ctrl">
+      <label for="preset">Звук</label>
+      <select id="preset"></select>
+    </div>
     <div class="ctrl">
       <label for="vol">Гучність</label>
       <input type="range" id="vol" min="0" max="100" value="80">
@@ -186,7 +190,7 @@
 <footer>
   Семпли: <a href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noopener">Salamander Grand Piano V3</a>, автор Alexander Holm,
   ліцензія <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>.
-  Розкладка семплів <a href="https://github.com/sfzinstruments/SalamanderGrandPiano" target="_blank" rel="noopener">sfzinstruments</a>. Звук стиснуто в Opus.
+  Розкладка семплів <a href="https://github.com/sfzinstruments/SalamanderGrandPiano" target="_blank" rel="noopener">sfzinstruments</a>. Інші пресети: <a href="https://github.com/sfzinstruments/SplendidGrandPiano" target="_blank" rel="noopener">Splendid Grand Piano</a> (Steinway, семпли Akai, суспільне надбання), <a href="https://github.com/sfzinstruments/BengtNilsson.HeadroomPiano" target="_blank" rel="noopener">Headroom Piano</a> (Yamaha C3, автор Bengt Nilsson, CC BY 4.0), <a href="https://github.com/sfzinstruments/GregSullivan.E-Pianos" target="_blank" rel="noopener">Wurlitzer EP200 і CP80</a> (автор Greg Sullivan, CC BY 3.0). Звук стиснуто в Opus.
   Мелодії для навчання: <a href="https://www.mutopiaproject.org" target="_blank" rel="noopener">Mutopia Project</a>, автори набору й ліцензії вказані біля кожної. Аудіо в ноти: <a href="https://github.com/spotify/basic-pitch-ts" target="_blank" rel="noopener">Basic Pitch</a> від Spotify (Apache 2.0).
   · Зроблено <a href="https://bilandesign.site" target="_blank" rel="noopener">Bilan Design</a>
 </footer>
@@ -198,8 +202,8 @@
   </button>
 </div>
 
-<script src="piano.js?v=7"></script>
-<script src="melody.js?v=7"></script>
-<script src="learn.js?v=7"></script>
+<script src="piano.js?v=8"></script>
+<script src="melody.js?v=8"></script>
+<script src="learn.js?v=8"></script>
 </body>
 </html>

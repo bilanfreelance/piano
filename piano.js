@@ -50,28 +50,41 @@ const trem = ctx.createGain();
 const lfo = ctx.createOscillator(); lfo.frequency.value = 5;
 const lfoDepth = ctx.createGain(); lfoDepth.gain.value = 0;
 lfo.connect(lfoDepth).connect(trem.gain); lfo.start();
-dry.connect(bass).connect(body).connect(warmth).connect(tone).connect(trem);
+const bright = ctx.createBiquadFilter(); bright.type = 'highshelf'; bright.frequency.value = 5000; bright.gain.value = 0;
+const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 20; hp.Q.value = 0.5;
+const pTone = ctx.createBiquadFilter(); pTone.type = 'lowpass'; pTone.frequency.value = 20000; pTone.Q.value = 0.4;
+dry.connect(bass).connect(body).connect(warmth).connect(bright).connect(hp).connect(pTone).connect(tone).connect(trem);
 
 // окрема гучність для мелодії в режимі навчання
 const songBus = ctx.createGain();
 songBus.connect(dry);
+// ширина стерео
+const spl = ctx.createChannelSplitter(2), mrg = ctx.createChannelMerger(2);
+const wLL = ctx.createGain(), wLR = ctx.createGain(), wRL = ctx.createGain(), wRR = ctx.createGain();
+trem.connect(spl);
+spl.connect(wLL, 0); spl.connect(wLR, 0); spl.connect(wRL, 1); spl.connect(wRR, 1);
+wLL.connect(mrg, 0, 0); wRL.connect(mrg, 0, 0); wLR.connect(mrg, 0, 1); wRR.connect(mrg, 0, 1);
+const widen = ctx.createGain(); mrg.connect(widen);
+function setWidth(w) { const a = (1 + w) / 2, b = (1 - w) / 2; wLL.gain.value = a; wRR.gain.value = a; wLR.gain.value = b; wRL.gain.value = b; }
+setWidth(1);
 const dryOut = ctx.createGain();
-trem.connect(dryOut).connect(master);
+widen.connect(dryOut).connect(master);
 
 // зал
 const convolver = ctx.createConvolver();
 const wet = ctx.createGain();
-trem.connect(convolver).connect(wet).connect(master);
-convolver.buffer = makeHall(3.2);
+widen.connect(convolver).connect(wet).connect(master);
+const HALLS = {};
+convolver.buffer = HALLS.hall = makeHall(3.2);
 
 // резонанс струн: коли педаль натиснута, інші струни звучать у відповідь
 const resConv = ctx.createConvolver();
 const resWet = ctx.createGain(); resWet.gain.value = 0;
 const resSend = ctx.createGain(); resSend.gain.value = 1;
-trem.connect(resSend).connect(resConv).connect(resWet).connect(master);
+widen.connect(resSend).connect(resConv).connect(resWet).connect(master);
 resWet.connect(convolver);
 
-function makeHall(seconds) {
+function makeHall(seconds, rate = 2.6) {
   const sr = ctx.sampleRate, len = Math.floor(sr * seconds);
   const buf = ctx.createBuffer(2, len, sr);
   // ранні відбиття від стін, різні для лівого і правого каналу
@@ -82,7 +95,7 @@ function makeHall(seconds) {
     for (let i = 0; i < len; i++) {
       const t = i / sr;
       const fade = t < 0.02 ? t / 0.02 : 1;
-      const decay = Math.exp(-t * 2.6);
+      const decay = Math.exp(-t * rate);
       const k = 0.5 + 0.45 * Math.exp(-t * 2.0);  // з часом відлуння темнішає
       lp = lp * (1 - k) + (Math.random() * 2 - 1) * k;
       d[i] = lp * decay * fade * 0.5;
@@ -133,8 +146,9 @@ async function loadOne(url) {
   return await ctx.decodeAudioData(ab);
 }
 
-let loaded = 0, total = 0, readyForPlay = false;
+let loaded = 0, total = 0, readyForPlay = false, classicGen = 0, classicLoaded = false;
 async function loadAll() {
+  const gen = ++classicGen; loaded = 0;
   const jobs = [];
   // спочатку середній шар, щоб можна було грати майже одразу
   const order = [...LAYERS].sort((a, b) => Math.abs(a - 9) - Math.abs(b - 9));
@@ -152,13 +166,16 @@ async function loadAll() {
   async function worker() {
     while (idx < jobs.length) {
       const j = jobs[idx++];
-      try { j.put(await loadOne(j.url)); } catch (e) { console.warn(e); }
+      if (gen !== classicGen) return;
+      try { const b = await loadOne(j.url); if (gen === classicGen) j.put(b); } catch (e) { console.warn(e); }
       loaded++;
       if (!readyForPlay && Object.keys(buffers[order[0]]).length >= firstLayerCount) { readyForPlay = true; }
       updateLoad();
     }
   }
   await Promise.all(Array.from({ length: 6 }, worker));
+  if (gen !== classicGen) return;
+  classicLoaded = true;
   updateLoad(true);
 }
 
@@ -213,36 +230,103 @@ function fadeVoice(vc, tau) {
   vc.gain.gain.cancelScheduledValues(t);
   vc.gain.gain.setValueAtTime(vc.gain.gain.value, t);
   vc.gain.gain.setTargetAtTime(0, t, tau);
-  vc.srcs.forEach(s => { try { s.stop(t + tau * 8); } catch (e) {} });
+  const end = vc.padGain ? Math.max(tau * 8, 1.6) : tau * 8;
+  if (vc.padGain) { vc.padGain.gain.cancelScheduledValues(t); vc.padGain.gain.setValueAtTime(vc.padGain.gain.value, t); vc.padGain.gain.setTargetAtTime(0, t, 0.35); }
+  vc.srcs.forEach(s => { try { s.stop(t + end); } catch (e) {} });
 }
+
+// ---------- інші інструменти (Steinway, Yamaha C3, електропіано) ----------
+let INST = 'classic', MAN = null;
+const altBuf = {};
+function regionFor(layer, n) {
+  let best = null, bd = 1e9;
+  for (const r of layer.regions) {
+    if (n >= r[0] && n <= r[1]) return r;
+    const d = Math.min(Math.abs(n - r[0]), Math.abs(n - r[1]));
+    if (d < bd) { bd = d; best = r; }
+  }
+  return best;
+}
+function altSample(n, v) {
+  const Ls = MAN.layers;
+  let li = Ls.findIndex(L => v >= L.lo && v <= L.hi + 0.999);
+  if (li < 0) li = v < Ls[0].lo ? 0 : Ls.length - 1;
+  // шар ще не завантажився: беремо найближчий готовий
+  const order = Ls.map((L, i) => i).sort((x, y) => Math.abs(x - li) - Math.abs(y - li));
+  let L = null, r = null;
+  for (const i of order) { const rr = regionFor(Ls[i], n); if (rr && altBuf[rr[3]]) { L = Ls[i]; r = rr; break; } }
+  if (!r) return null;
+  // рівна гучність між шарами, як у Classic
+  const pts = Ls.map(x => { const q = regionFor(x, n); return q && MAN.loud[q[3]] ? [x.c, Math.log(MAN.loud[q[3]] * Math.pow(10, q[5] / 20))] : null; }).filter(Boolean);
+  let tl;
+  if (v <= pts[0][0]) tl = Math.exp(pts[0][1]) * Math.pow(v / pts[0][0], 1.5);
+  else if (v >= pts[pts.length - 1][0]) tl = Math.exp(pts[pts.length - 1][1]) * Math.pow(v / pts[pts.length - 1][0], 0.8);
+  else for (let i = 0; i < pts.length - 1; i++) if (v >= pts[i][0] && v <= pts[i + 1][0]) { const f = (v - pts[i][0]) / (pts[i + 1][0] - pts[i][0]); tl = Math.exp(pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f); }
+  const own = MAN.loud[r[3]] || 0.1;
+  const norm = (MAN.norm || 1);
+  return { buf: altBuf[r[3]], rate: Math.pow(2, (n - r[2] + r[4] / 100) / 12), amp: norm * tl / own };
+}
+function classicSample(n, v) {
+  const root = nearestRoot(n);
+  const [buf, used] = bufferFor(pickLayer(v), root);
+  if (!buf) return null;
+  const lv = LOUD[fileName(root)] || {};
+  const tl = targetLoud(root, v);
+  const amp = (tl && lv[used]) ? tl / lv[used] : Math.pow(v / CENTER[used], 1.1);
+  return { buf, rate: Math.pow(2, (n - root) / 12), amp };
+}
+const sampleFor = (n, v) => (INST === 'classic' || !MAN) ? classicSample(n, v) : altSample(n, v);
+
+// ---------- пресет: що додається до кожної ноти ----------
+let FX = { oct: 0, sub: 0, detune: 0, pad: 0, padTone: 1800, epiano: false };
 
 function noteOn(n, vel, bus) {
   if (n < 21 || n > 108) return;
   if (ctx.state !== 'running') { showStart(true); return; }
   let v = 127 * Math.pow(Math.max(1, vel) / 127, curve);
   if (soft) v *= 0.78;
-  const root = nearestRoot(n);
-  const rate = Math.pow(2, (n - root) / 12);
 
   // повторний удар по тій самій струні: старий звук гаситься швидко, щоб два однакові записи не накладались
   for (const vc of voices) if (vc.note === n && !vc.dead) fadeVoice(vc, 0.025);
 
-  const [buf, used] = bufferFor(pickLayer(v), root);
-  if (!buf) return;
-  const src = ctx.createBufferSource();
-  src.buffer = buf;
-  src.playbackRate.value = rate;
+  const main = sampleFor(n, v);
+  if (!main) return;
   const g = ctx.createGain();
-  const lv = LOUD[fileName(root)] || {};
-  const tl = targetLoud(root, v);
-  let amp = (tl && lv[used]) ? tl / lv[used] : Math.pow(v / CENTER[used], 1.1);
-  g.gain.value = Math.min(1.6, Math.max(0.02, amp));
-  src.connect(g).connect(bus === 'song' ? songBus : dry);
-  const srcs = [src];
+  g.connect(bus === 'song' ? songBus : dry);
   const now = ctx.currentTime;
-  src.start(now);
-  const vc = { note: n, srcs, gain: g, vel: v, dead: false, t: now };
-  src.onended = () => { const i = voices.indexOf(vc); if (i >= 0) voices.splice(i, 1); g.disconnect(); };
+  const srcs = [];
+  const addSrc = (smp, gain, cents) => {
+    const src = ctx.createBufferSource();
+    src.buffer = smp.buf;
+    src.playbackRate.value = smp.rate * Math.pow(2, (cents || 0) / 1200);
+    const lg = ctx.createGain(); lg.gain.value = Math.min(1.6, Math.max(0.01, smp.amp)) * gain;
+    src.connect(lg).connect(g); src.start(now); srcs.push(src);
+  };
+  addSrc(main, 1, 0);
+  // подвоєння октавою нижче: глибший, «епічніший» бас
+  if (FX.oct > 0 && n - 12 >= 21 && n < 84) { const o = sampleFor(n - 12, v * 0.9); if (o) addSrc(o, FX.oct * (n < 60 ? 1 : 0.6), 0); }
+  // друга струна трохи розлаштована: звук старого барного піаніно
+  if (FX.detune) addSrc(main, 0.75, FX.detune);
+  // саб: чистий низький тон під басовими нотами
+  if (FX.sub > 0 && n < 60) {
+    const o = ctx.createOscillator(); o.type = 'sine';
+    o.frequency.value = 440 * Math.pow(2, (n - 12 - 69) / 12) * (n < 36 ? 2 : 1);
+    const og = ctx.createGain(); const a = FX.sub * 0.5 * (v / 127) * (1 - (n - 21) / 50);
+    og.gain.setValueAtTime(0, now); og.gain.linearRampToValueAtTime(a, now + 0.012); og.gain.setTargetAtTime(0, now + 0.05, 1.8);
+    o.connect(og).connect(g); o.start(now); o.stop(now + 9); srcs.push(o);
+  }
+  // м'який синтезаторний фон для атмосферних пресетів
+  let padGain = null;
+  if (FX.pad > 0) {
+    padGain = ctx.createGain(); padGain.gain.setValueAtTime(0, now);
+    padGain.gain.linearRampToValueAtTime(FX.pad * 0.12 * (0.5 + v / 254), now + 0.7);
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = FX.padTone; lp.Q.value = 0.3;
+    lp.connect(padGain).connect(bus === 'song' ? songBus : dry);
+    const f = 440 * Math.pow(2, (n - 69) / 12);
+    [-7, 7].forEach(c => { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f * Math.pow(2, c / 1200); o.connect(lp); o.start(now); srcs.push(o); });
+  }
+  const vc = { note: n, srcs, gain: g, padGain, vel: v, dead: false, t: now };
+  srcs[0].onended = () => { const i = voices.indexOf(vc); if (i >= 0) voices.splice(i, 1); g.disconnect(); if (padGain) { try { srcs.forEach(x => x.stop()); } catch (e) {} } };
   voices.push(vc);
 
   let alive = voices.filter(x => !x.dead);
@@ -255,8 +339,8 @@ function noteOn(n, vel, bus) {
 
 function damp(vc) {
   if (vc.dead) return;
-  if (vc.note >= UNDAMPED_FROM) return;   // ці струни дзвенять далі
-  const tau = 0.06 + 0.12 * (1 - (vc.note - 21) / 87); // басові струни гасяться трохи довше
+  if (!FX.epiano && vc.note >= UNDAMPED_FROM) return;   // ці струни дзвенять далі
+  const tau = FX.epiano ? 0.05 : 0.06 + 0.12 * (1 - (vc.note - 21) / 87); // басові струни гасяться трохи довше
   fadeVoice(vc, tau);
 }
 
@@ -274,7 +358,7 @@ function noteOff(n) {
   if (sustain) return;
   let lastVel = 64;
   for (const vc of voices) if (vc.note === n && !vc.dead) { lastVel = vc.vel; damp(vc); }
-  if (n < UNDAMPED_FROM) playRelease(n, lastVel);
+  if (n < UNDAMPED_FROM && INST === 'classic') playRelease(n, lastVel);
 }
 
 function setSustain(on) {
@@ -478,6 +562,7 @@ const qSel = document.getElementById('quality');
 qSel.value = QUALITY;
 qSel.addEventListener('change', () => { localStorage.setItem('piano.quality', qSel.value); location.reload(); });
 
+const presetSel = document.getElementById('preset');
 const relCb = document.getElementById('relNoise'), pedCb = document.getElementById('pedNoise');
 const restoreCb = (el, key) => { const v = localStorage.getItem(key); if (v !== null) el.checked = v === '1'; el.addEventListener('change', () => localStorage.setItem(key, el.checked ? '1' : '0')); };
 restoreCb(relCb, 'piano.rel'); restoreCb(pedCb, 'piano.ped');
@@ -515,8 +600,85 @@ document.getElementById('startBtn').addEventListener('click', unlock);
 ctx.onstatechange = () => { if (ctx.state === 'running') showStart(false); };
 
 document.getElementById('pedalState').textContent = 'Відпущена';
+
+// ================= Пресети звуку =================
+const PRESETS = [
+  { id: 'classic',   name: 'Classic Grand Piano',  inst: 'classic',  bass: 45, rev: 22 },
+  { id: 'epic',      name: 'Epic Grand',           inst: 'classic',  bass: 85, rev: 34, hall: 'cathedral', oct: 0.32, sub: 0.55, width: 1.35, body: 3 },
+  { id: 'cinematic', name: 'Cinematic Dark',       inst: 'classic',  bass: 75, rev: 45, hall: 'cathedral', oct: 0.4, sub: 0.4, pad: 0.5, padTone: 900, tone: 3800, width: 1.3 },
+  { id: 'felt',      name: 'Felt Piano (м\'яке)',   inst: 'classic',  bass: 55, rev: 26, tone: 1700, body: 3, bright: -4 },
+  { id: 'ambient',   name: 'Ambient Piano Pad',    inst: 'classic',  bass: 55, rev: 55, hall: 'cathedral', pad: 1, padTone: 1600, width: 1.4 },
+  { id: 'octaves',   name: 'Octave Grand',         inst: 'classic',  bass: 65, rev: 28, oct: 0.6, width: 1.2 },
+  { id: 'honky',     name: 'Honky-Tonk',           inst: 'classic',  bass: 40, rev: 12, detune: 14, bright: 3 },
+  { id: 'lofi',      name: 'Lo-fi Piano',          inst: 'classic',  bass: 50, rev: 18, tone: 3200, hp: 140, detune: 6, width: 0.8 },
+  { id: 'steinway',  name: 'Concert Steinway',     inst: 'steinway', bass: 45, rev: 25 },
+  { id: 'stbright',  name: 'Steinway Bright Pop',  inst: 'steinway', bass: 50, rev: 14, bright: 4 },
+  { id: 'stcath',    name: 'Steinway Cathedral',   inst: 'steinway', bass: 70, rev: 60, hall: 'cathedral', width: 1.3, sub: 0.25 },
+  { id: 'yamaha',    name: 'Yamaha C3 Studio',     inst: 'yamaha',   bass: 45, rev: 12 },
+  { id: 'yaepic',    name: 'Yamaha C3 Epic Hall',  inst: 'yamaha',   bass: 80, rev: 38, hall: 'cathedral', oct: 0.25, sub: 0.45, width: 1.3 },
+  { id: 'wurli',     name: 'Wurlitzer Electric',   inst: 'wurli',    bass: 45, rev: 16, epiano: true, width: 1.2 },
+  { id: 'wurlidream',name: 'Dream Wurlitzer',      inst: 'wurli',    bass: 50, rev: 50, hall: 'cathedral', pad: 0.5, padTone: 1200, epiano: true, width: 1.4 },
+  { id: 'cp80',      name: 'Yamaha CP80 Electric', inst: 'cp80',     bass: 45, rev: 18, epiano: true },
+];
+const INST_NAMES = { classic: 'Salamander Grand · Yamaha C5', steinway: 'Splendid Grand · Steinway', yamaha: 'Headroom Piano · Yamaha C3', wurli: 'Wurlitzer EP200', cp80: 'Yamaha CP80' };
+let instLoadId = 0;
+async function loadInstrument(id) {
+  if (id === 'classic') { instLoadId++; INST = 'classic'; MAN = null; for (const k in altBuf) delete altBuf[k]; if (!classicLoaded) loadAll(); else updateLoad(true); return; }
+  const my = ++instLoadId;
+  const man = await (await fetch(`inst/${id}/manifest.json`)).json();
+  if (my !== instLoadId) return;
+  for (const k in altBuf) delete altBuf[k];
+  // пресети з тим самим роялем звучать на одній гучності з Classic
+  const mid = man.layers[Math.floor(man.layers.length / 2)];
+  const rMid = regionFor(mid, 60);
+  const cl = 0.1336;   // гучність Classic на C4 середньою силою
+  man.norm = rMid && man.loud[rMid[3]] ? Math.min(3, Math.max(0.3, cl / (man.loud[rMid[3]] * Math.pow(10, rMid[5] / 20)))) : 1;
+  // Classic вивантажуємо, щоб не тримати в пам'яті два рояля
+  classicGen++; LAYERS.forEach(l => buffers[l] = {}); readyForPlay = false; classicLoaded = false;
+  MAN = man; INST = id;
+  // спочатку середній шар, потім решта
+  const order = man.layers.map((L, i) => i).sort((a, b) => Math.abs(a - man.layers.length / 2) - Math.abs(b - man.layers.length / 2));
+  const files = []; const seen = new Set();
+  order.forEach(i => man.layers[i].regions.forEach(r => { if (!seen.has(r[3])) { seen.add(r[3]); files.push(r[3]); } }));
+  let done = 0;
+  setPill(loadPill, 'warn', `Вантажу ${INST_NAMES[id]} 0%`, loadText);
+  let k = 0;
+  const worker = async () => {
+    while (k < files.length) {
+      const f = files[k++];
+      try { const b = await loadOne(`inst/${id}/${f}.ogg`); if (my === instLoadId) altBuf[f] = b; } catch (e) { console.warn(e); }
+      done++;
+      if (my === instLoadId) setPill(loadPill, done === files.length ? 'ok' : 'warn', done === files.length ? 'Звук готовий' : `Вантажу ${INST_NAMES[id]} ${Math.round(done / files.length * 100)}%`, loadText);
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, worker));
+}
+function applyPreset(p, keepSliders) {
+  const t = ctx.currentTime;
+  FX = { oct: p.oct || 0, sub: p.sub || 0, detune: p.detune || 0, pad: p.pad || 0, padTone: p.padTone || 1800, epiano: !!p.epiano };
+  bright.gain.setTargetAtTime(p.bright || 0, t, 0.05);
+  hp.frequency.setTargetAtTime(p.hp || 20, t, 0.05);
+  pTone.frequency.setTargetAtTime(p.tone || 20000, t, 0.05);
+  body.gain.setTargetAtTime(1.8 + (p.body || 0), t, 0.05);
+  setWidth(p.width || 1);
+  if (p.hall === 'cathedral') { if (!HALLS.cathedral) HALLS.cathedral = makeHall(6, 1.05); convolver.buffer = HALLS.cathedral; }
+  else convolver.buffer = HALLS.hall;
+  if (!keepSliders) {
+    bassEl.value = p.bass; rev.value = p.rev;
+    localStorage.setItem('piano.bass', bassEl.value); localStorage.setItem('piano.rev', rev.value);
+    applyBass(); applyRev();
+  }
+  document.querySelector('.brand p').textContent = INST_NAMES[p.inst];
+  voices.forEach(vc => fadeVoice(vc, 0.05));
+  loadInstrument(p.inst);
+}
+
+PRESETS.forEach(p => { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name; presetSel.appendChild(o); });
+presetSel.value = localStorage.getItem('piano.preset') || 'classic';
+if (!PRESETS.find(p => p.id === presetSel.value)) presetSel.value = 'classic';
+presetSel.addEventListener('change', () => { localStorage.setItem('piano.preset', presetSel.value); applyPreset(PRESETS.find(p => p.id === presetSel.value)); });
 window.Piano = { ctx, setSongVolume: v => songBus.gain.setTargetAtTime(v, ctx.currentTime, 0.03), noteOn, noteOff, allOff, setSustain, keyVisual, keyHint, keyEls, noteLabel, isReady: () => readyForPlay, unlock };
 initMidi();
-loadAll();
+{ const p0 = PRESETS.find(x => x.id === presetSel.value); if (p0.id !== 'classic') applyPreset(p0, true); else loadAll(); }
 setTimeout(() => { resConv.buffer = makeResonance(3.5); }, 400);
 })();
